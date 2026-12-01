@@ -92,6 +92,9 @@
                 {% else %}<span class="badge bg-secondary">inactive</span>{% endif %}</td>
             <td><span class="badge bg-info text-dark">{{ v.consults }}</span></td>
             <td class="action-cell">
+              <button type="button" class="icon-act icon-view" title="View details"
+                      onclick="openVetModal('viewVet{{ v.id }}');return false;">
+                <svg class="ic" aria-hidden="true"><use href="#i-view"></use></svg></button>
               {% if session.role == 'admin' %}
               <button type="button" class="icon-act icon-edit" title="Edit vet profile"
                       onclick="openVetModal('editVet{{ v.id }}');return false;">
@@ -128,6 +131,51 @@
   </div></div>
 
   {% include "admin/_pager.html" %}
+
+  {% for v in rows %}
+  <!-- View vet record (read-only) -->
+  <div class="vet-overlay" id="viewVet{{ v.id }}" aria-hidden="true">
+    <div class="vet-modal-box">
+      <div class="vet-modal-header"><h3>Dr. {{ v.full_name }}</h3>
+        <p>{{ v.specialty or 'Licensed Veterinarian' }}</p></div>
+      <div class="vet-modal-body">
+        <div class="form-section-card"><h4>Profile</h4>
+          <div class="vet-photo-edit mb-3">
+            <div class="vet-thumb">
+              {% if v.photo %}<img src="{{ vet_photo_url(v.photo) }}" alt="Dr. {{ v.full_name }}">
+              {% else %}{{ (v.full_name or '?')[:1] }}{% endif %}
+            </div>
+            <div>
+              <strong>Dr. {{ v.full_name }}</strong>
+              <div class="text-muted small">{{ v.specialty or 'Licensed Veterinarian' }}</div>
+            </div>
+          </div>
+          <dl class="row mb-0">
+            <dt class="col-5 text-muted">Phone</dt>
+            <dd class="col-7">{{ v.phone or '—' }}</dd>
+            <dt class="col-5 text-muted">Email</dt>
+            <dd class="col-7">{{ v.email or '—' }}</dd>
+            <dt class="col-5 text-muted">License no.</dt>
+            <dd class="col-7">{{ v.license_no or '—' }}</dd>
+            <dt class="col-5 text-muted">Status</dt>
+            <dd class="col-7">{% if v.is_active %}<span class="badge bg-success">active</span>
+                {% else %}<span class="badge bg-secondary">inactive</span>{% endif %}</dd>
+            <dt class="col-5 text-muted">Consultations</dt>
+            <dd class="col-7">{{ v.consults }}</dd>
+          </dl>
+        </div>
+        {% if v.bio %}
+        <div class="form-section-card"><h4>Background</h4>
+          <p class="mb-0">{{ v.bio }}</p></div>
+        {% endif %}
+      </div>
+      <div class="vet-modal-footer">
+        <button type="button" class="btn-modal-cancel"
+                onclick="closeVetModal('viewVet{{ v.id }}')">Close</button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
 
   {% if session.role == 'admin' %}
   <!-- Add modal (CPSC shell) — same full profile as the edit/settings editor -->

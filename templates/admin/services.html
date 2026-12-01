@@ -77,6 +77,9 @@
             <td>{% if s.is_active %}<span class="badge bg-success">bookable</span>
                 {% else %}<span class="badge bg-secondary">hidden</span>{% endif %}</td>
             <td class="action-cell">
+              <button type="button" class="icon-act icon-view" title="View details"
+                      onclick="openVetModal('viewSvc{{ s.id }}');return false;">
+                <svg class="ic" aria-hidden="true"><use href="#i-view"></use></svg></button>
               {% if session.role == 'admin' %}
               <button class="icon-act icon-edit" title="Edit fee and inclusions"
                       onclick="openVetModal('editSvc{{ s.id }}');return false;">
@@ -90,6 +93,36 @@
     </div>
     {% else %}<p class="text-muted mb-0">No services match this search.</p>{% endif %}
   </div></div>
+
+  {% for s in rows %}
+  <!-- View service record (read-only) -->
+  <div class="vet-overlay" id="viewSvc{{ s.id }}" aria-hidden="true">
+    <div class="vet-modal-box">
+      <div class="vet-modal-header"><h3>{{ s.name }}</h3>
+        <p>{% if s.is_active %}Bookable{% else %}Hidden from booking{% endif %}</p></div>
+      <div class="vet-modal-body">
+        <div class="form-section-card"><h4>Price and time</h4>
+          <dl class="row mb-0">
+            <dt class="col-5 text-muted">Fee</dt>
+            <dd class="col-7">₱{{ '%.2f'|format(s.fee) }}</dd>
+            <dt class="col-5 text-muted">Duration</dt>
+            <dd class="col-7">{{ s.duration or '—' }}</dd>
+            <dt class="col-5 text-muted">Availability</dt>
+            <dd class="col-7">{% if s.is_active %}<span class="badge bg-success">bookable</span>
+                {% else %}<span class="badge bg-secondary">hidden</span>{% endif %}</dd>
+          </dl>
+        </div>
+        <div class="form-section-card"><h4>What's included</h4>
+          <p class="mb-0">{{ s.inclusions or 'No inclusions listed.' }}</p>
+        </div>
+      </div>
+      <div class="vet-modal-footer">
+        <button type="button" class="btn-modal-cancel"
+                onclick="closeVetModal('viewSvc{{ s.id }}')">Close</button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
 
   {% if session.role == 'admin' %}
   {% for s in rows %}

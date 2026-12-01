@@ -81,6 +81,9 @@
             <td><span class="badge badge-{{ i.status }}">{{ i.status }}</span></td>
             <td><small>{{ i.issued_date|pretty_when }}</small></td>
             <td class="action-cell">
+              <button type="button" class="icon-act icon-view" title="View details"
+                      onclick="openVetModal('viewInvoice{{ i.id }}');return false;">
+                <svg class="ic" aria-hidden="true"><use href="#i-view"></use></svg></button>
               <a class="icon-act icon-view" title="Print receipt" target="_blank"
                  href="{{ url_for('admin_invoice_receipt', inv_id=i.id) }}">
                 <svg class="ic" aria-hidden="true"><use href="#i-print"></use></svg></a>
@@ -115,6 +118,48 @@
 
   {% include "admin/_pager.html" %}
 
+  {% for i in invoices %}
+  <!-- View invoice record (read-only) -->
+  <div class="vet-overlay" id="viewInvoice{{ i.id }}" aria-hidden="true">
+    <div class="vet-modal-box">
+      <div class="vet-modal-header"><h3>Invoice #{{ i.id }}</h3>
+        <p>{{ i.owner_name }} · <span class="badge badge-{{ i.status }}">{{ i.status }}</span></p></div>
+      <div class="vet-modal-body">
+        <div class="form-section-card"><h4>Bill</h4>
+          <dl class="row mb-0">
+            <dt class="col-5 text-muted">Amount</dt>
+            <dd class="col-7">₱{{ '%.2f'|format(i.amount) }}</dd>
+            <dt class="col-5 text-muted">Status</dt>
+            <dd class="col-7">{{ i.status|capitalize }}</dd>
+            <dt class="col-5 text-muted">Issued</dt>
+            <dd class="col-7">{{ i.issued_date|pretty_when }}</dd>
+          </dl>
+        </div>
+        <div class="form-section-card"><h4>Visit</h4>
+          <dl class="row mb-0">
+            <dt class="col-5 text-muted">Appointment No.</dt>
+            <dd class="col-7">{{ i.appointment_id or '—' }}</dd>
+            <dt class="col-5 text-muted">Consultation No.</dt>
+            <dd class="col-7">{{ i.consultation_id or '—' }}</dd>
+            <dt class="col-5 text-muted">Date</dt>
+            <dd class="col-7">{% if i.appt_date %}{{ i.appt_date|pretty_when(i.appt_time) }}{% else %}—{% endif %}</dd>
+            <dt class="col-5 text-muted">Service</dt>
+            <dd class="col-7">{{ i.service_name or '—' }}</dd>
+            <dt class="col-5 text-muted">Pet</dt>
+            <dd class="col-7">{{ i.pet_name or '—' }}</dd>
+            <dt class="col-5 text-muted">Client</dt>
+            <dd class="col-7">{{ i.owner_name }}</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="vet-modal-footer">
+        <button type="button" class="btn-modal-cancel"
+                onclick="closeVetModal('viewInvoice{{ i.id }}')">Close</button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+
   {% if session.role == 'admin' %}
   <!-- Issue modal (CPSC shell) -->
   <div class="vet-overlay" id="issueModal" aria-hidden="true">
@@ -140,17 +185,20 @@
               </select>
               <span class="focus-border"><i></i></span><label>Appointment Number</label></div>
             <small class="text-muted d-block" id="issueApptNote">Only this client’s
-              visits without a live bill are listed. Cancelled bills stay on
-              record, so a cancelled visit can be billed again — but an unpaid or
-              paid bill can never be duplicated.</small>
+              consulted visits without a live bill are listed. Cancelled bills stay
+              on record, so a cancelled visit can be billed again — but an unpaid
+              or paid bill can never be duplicated.</small>
             <div class="fx21-field mt-3">
               <input type="text" id="issueAmount" class="effect-21 has-content"
                      readonly placeholder=" ">
               <span class="focus-border"><i></i></span><label>Amount (from service fee)</label></div>
             <div class="fx21-field">
-              <input type="number" name="consultation_id" min="1"
-                     class="effect-21" placeholder=" ">
-              <span class="focus-border"><i></i></span><label>Consultation Number (optional)</label></div>
+              <input type="text" id="issueConsult" class="effect-21 has-content"
+                     readonly placeholder=" ">
+              <span class="focus-border"><i></i></span><label>Consultation Number (automatic)</label></div>
+            <small class="text-muted d-block">The consultation number follows the
+              chosen visit — a bill can only be issued after its consultation is
+              recorded.</small>
           </div>
         </div>
         <div class="vet-modal-footer">
@@ -168,6 +216,7 @@
     if (!clientSel) return;
     var apptSel = document.getElementById('issueAppt');
     var amountOut = document.getElementById('issueAmount');
+    var consultOut = document.getElementById('issueConsult');
     var visits = {{ unbilled|tojson }};
 
     function money(n) {
@@ -184,6 +233,7 @@
       apptSel.appendChild(o);
       apptSel.disabled = true;
       amountOut.value = '';
+      consultOut.value = '';
     }
     function fillAppts() {
       var cid = clientSel.value;
@@ -207,15 +257,19 @@
         o.value = v.id;
         o.textContent = v.label + ' · ' + money(v.fee);
         o.dataset.fee = v.fee;
+        o.dataset.consult = v.consultation_id || '';
         apptSel.appendChild(o);
       });
       apptSel.disabled = false;
       amountOut.value = '';
+      consultOut.value = '';
     }
     clientSel.addEventListener('change', fillAppts);
     apptSel.addEventListener('change', function () {
       var opt = apptSel.options[apptSel.selectedIndex];
       amountOut.value = (opt && opt.dataset.fee) ? money(opt.dataset.fee) : '';
+      consultOut.value = (opt && opt.dataset.consult)
+        ? 'Consult #' + opt.dataset.consult : '';
     });
   });
   </script>

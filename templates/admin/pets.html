@@ -78,7 +78,11 @@
             <td>{{ p.weight ~ ' kg' if p.weight is not none else '-' }}</td>
             <td>{{ p.height ~ ' cm' if p.height is not none else '-' }}</td>
             <td>{{ p.owner_name }}<br><small class="text-muted">{{ p.phone or '' }}</small></td>
-            <td class="action-cell"><button type="button"
+            <td class="action-cell">
+              <button type="button" class="icon-act icon-view" title="View details"
+                      onclick="openVetModal('viewPet{{ p.id }}');return false;">
+                <svg class="ic" aria-hidden="true"><use href="#i-view"></use></svg></button>
+              <button type="button"
                class="icon-act icon-edit" title="Edit"
                onclick="openVetModal('editPet{{ p.id }}');return false;">
                 <svg class="ic" aria-hidden="true"><use href="#i-edit"></use></svg></button></td></tr>
@@ -89,6 +93,48 @@
   </div></div>
 
   {% include "admin/_pager.html" %}
+
+  {% for p in rows %}
+  <!-- View pet record (read-only) -->
+  <div class="vet-overlay" id="viewPet{{ p.id }}" aria-hidden="true">
+    <div class="vet-modal-box">
+      <div class="vet-modal-header"><h3>{{ p.name }}</h3>
+        <p>{{ p.species }}{% if p.breed %} · {{ p.breed }}{% endif %}</p></div>
+      <div class="vet-modal-body">
+        <div class="form-section-card"><h4>Details</h4>
+          <dl class="row mb-0">
+            <dt class="col-5 text-muted">Species</dt>
+            <dd class="col-7">{{ p.species }}</dd>
+            <dt class="col-5 text-muted">Breed</dt>
+            <dd class="col-7">{{ p.breed or '—' }}</dd>
+            <dt class="col-5 text-muted">Gender</dt>
+            <dd class="col-7">{{ p.gender or '—' }}</dd>
+            <dt class="col-5 text-muted">Age</dt>
+            <dd class="col-7">{{ p.age ~ ' years' if p.age is not none else '—' }}</dd>
+            <dt class="col-5 text-muted">Weight</dt>
+            <dd class="col-7">{{ p.weight ~ ' kg' if p.weight is not none else '—' }}</dd>
+            <dt class="col-5 text-muted">Height</dt>
+            <dd class="col-7">{{ p.height ~ ' cm' if p.height is not none else '—' }}</dd>
+          </dl>
+        </div>
+        <div class="form-section-card"><h4>Owner</h4>
+          <dl class="row mb-0">
+            <dt class="col-5 text-muted">Client</dt>
+            <dd class="col-7">{{ p.owner_name }}</dd>
+            <dt class="col-5 text-muted">Phone</dt>
+            <dd class="col-7">{{ p.phone or '—' }}</dd>
+            <dt class="col-5 text-muted">On record since</dt>
+            <dd class="col-7">{{ p.created_at|pretty_date }}</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="vet-modal-footer">
+        <button type="button" class="btn-modal-cancel"
+                onclick="closeVetModal('viewPet{{ p.id }}')">Close</button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
 
   {% for p in rows %}
   <!-- Edit pet in place (CPSC shell) -->

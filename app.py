@@ -429,6 +429,16 @@ def valid_phone(value):
     return bool(PH_PHONE_RE.fullmatch((value or "").strip()))
 
 
+SERVICE_ICONS = {
+    "General Checkup": "i-stethoscope",
+    "Vaccination": "i-syringe",
+    "Grooming": "i-scissors",
+    "Boarding": "i-home",
+    "Surgery Consult": "i-microscope",
+    "Emergency": "i-alert",
+}
+
+
 @app.route("/")
 def index():
     # Always the public landing page, even with an active session: opening the
@@ -436,17 +446,40 @@ def index():
     # Dashboard shortcut instead of the Login button.
     vets = []
     services = []
+    popular = []
+    stats = {"pets": 0, "visits": 0}
     conn = db()
     if conn is not None:
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT full_name, specialty FROM vets WHERE is_active=1"
-                            " ORDER BY full_name ASC")
+                cur.execute("SELECT full_name, specialty, photo, bio FROM vets"
+                            " WHERE is_active=1 ORDER BY full_name ASC")
                 vets = cur.fetchall()
                 cur.execute("SELECT id, name, fee, duration, inclusions"
                             " FROM services WHERE is_active=1"
                             " ORDER BY sort_order ASC, name ASC")
                 services = cur.fetchall()
+                cur.execute(
+                    "SELECT s.name, s.fee, s.duration, s.inclusions,"
+                    "       COUNT(a.id) AS visits"
+                    " FROM services s"
+                    " LEFT JOIN appointments a ON a.reason = s.name"
+                    " WHERE s.is_active=1"
+                    " GROUP BY s.id, s.name, s.fee, s.duration, s.inclusions,"
+                    "          s.sort_order"
+                    " ORDER BY visits DESC, s.sort_order ASC, s.name ASC"
+                    " LIMIT 3")
+                popular = cur.fetchall()
+                for row in popular:
+                    row["icon"] = SERVICE_ICONS.get(row["name"], "i-paw")
+                cur.execute("SELECT COUNT(DISTINCT pet_id) AS n FROM consultations")
+                pets_row = cur.fetchone()
+                cur.execute("SELECT COUNT(*) AS n FROM consultations")
+                visits_row = cur.fetchone()
+                stats = {
+                    "pets": (pets_row or {}).get("n") or 0,
+                    "visits": (visits_row or {}).get("n") or 0,
+                }
         except pymysql.MySQLError as e:
             print(f"Landing vets failed: {e}")
         finally:
@@ -456,6 +489,7 @@ def index():
     if auth not in ("open", "failed"):
         auth = ""
     return render_template("landing.html", vets=vets, services=services,
+                           popular=popular, stats=stats,
                            today=date.today().isoformat(),
                            auth=auth, pre_next=request.args.get("next", ""),
                            pre_service=request.args.get("service", ""),
@@ -1642,10 +1676,9 @@ def admin_invoices():
                     owner_id = 0
                 appt_raw = request.form.get("appointment_id", "")
                 appt_id = int(appt_raw) if appt_raw.isdigit() else None
-                cons_raw = request.form.get("consultation_id", "")
-                cons_id = int(cons_raw) if cons_raw.isdigit() else None
-                # The amount is never accepted from the form: it is the fee of
-                # the appointment's service, read from the fixed price list.
+                # The consultation and amount are never accepted from the form:
+                # both follow the chosen appointment (cons_id is resolved below).
+                cons_id = None
                 if owner_id <= 0:
                     flash("Select a client.", "danger")
                 elif appt_id is None:
@@ -1679,23 +1712,24 @@ def admin_invoices():
                             ref_error = "This service has no fee to bill."
                         else:
                             cur.execute(
-                                "SELECT id FROM invoices WHERE appointment_id=%s"
-                                " AND status <> 'cancelled' LIMIT 1", (appt_id,))
-                            if cur.fetchone():
-                                ref_error = ("This appointment already has a live"
-                                             " bill — open it instead of issuing"
-                                             " another.")
-                            else:
-                                amount = appt["fee"]
-                        if ref_error is None and cons_id is not None:
-                            cur.execute(
-                                "SELECT a.client_id FROM consultations c"
-                                " JOIN appointments a ON a.id=c.appointment_id"
-                                " WHERE c.id=%s LIMIT 1", (cons_id,))
+                                "SELECT id FROM consultations WHERE appointment_id=%s"
+                                " ORDER BY id DESC LIMIT 1", (appt_id,))
                             cons = cur.fetchone()
-                            if not cons or cons["client_id"] != owner_id:
-                                ref_error = ("That consultation does not belong to"
-                                             " the selected client.")
+                            if not cons:
+                                ref_error = ("This visit has no consultation yet —"
+                                             " complete the consultation before"
+                                             " billing it.")
+                            else:
+                                cons_id = cons["id"]
+                                cur.execute(
+                                    "SELECT id FROM invoices WHERE appointment_id=%s"
+                                    " AND status <> 'cancelled' LIMIT 1", (appt_id,))
+                                if cur.fetchone():
+                                    ref_error = ("This appointment already has a live"
+                                                 " bill — open it instead of issuing"
+                                                 " another.")
+                                else:
+                                    amount = appt["fee"]
                         if ref_error:
                             flash(ref_error, "danger")
                         else:
@@ -1730,8 +1764,19 @@ def admin_invoices():
                 params.append(f"%{q}%")
             pg = paginated(
                 cur, "SELECT COUNT(*) AS c" + base + where, params,
-                "SELECT i.*, o.full_name AS owner_name" + base + where +
-                " ORDER BY i.issued_date DESC")
+                "SELECT i.*, o.full_name AS owner_name,"
+                " (SELECT c.id FROM consultations c"
+                "  WHERE c.appointment_id=i.appointment_id"
+                "  ORDER BY c.id DESC LIMIT 1) AS consultation_id,"
+                " (SELECT a.reason FROM appointments a"
+                "  WHERE a.id=i.appointment_id) AS service_name,"
+                " (SELECT a.appointment_date FROM appointments a"
+                "  WHERE a.id=i.appointment_id) AS appt_date,"
+                " (SELECT a.appointment_time FROM appointments a"
+                "  WHERE a.id=i.appointment_id) AS appt_time,"
+                " (SELECT p.name FROM appointments a JOIN pets p ON p.id=a.pet_id"
+                "  WHERE a.id=i.appointment_id) AS pet_name"
+                + base + where + " ORDER BY i.issued_date DESC")
             invoices = pg["rows"]
             cur.execute("SELECT id, full_name FROM clients"
                         " ORDER BY full_name ASC")
@@ -1740,11 +1785,15 @@ def admin_invoices():
             # live (unpaid/paid) invoice makes a visit unbillable.
             cur.execute(
                 "SELECT a.id, a.client_id, a.appointment_date, a.reason,"
-                " s.name AS service_name, s.fee, p.name AS pet_name"
+                " s.name AS service_name, s.fee, p.name AS pet_name,"
+                " (SELECT MAX(c.id) FROM consultations c"
+                "  WHERE c.appointment_id=a.id) AS consultation_id"
                 " FROM appointments a JOIN pets p ON p.id=a.pet_id"
                 " LEFT JOIN services s ON s.name=a.reason"
                 " WHERE a.status IN ('approved', 'completed')"
                 " AND s.fee IS NOT NULL AND s.fee > 0"
+                " AND EXISTS (SELECT 1 FROM consultations c2"
+                "             WHERE c2.appointment_id=a.id)"
                 " AND NOT EXISTS (SELECT 1 FROM invoices i"
                 "                 WHERE i.appointment_id=a.id"
                 "                 AND i.status <> 'cancelled')"
@@ -1756,6 +1805,7 @@ def admin_invoices():
                          f" · {a['pet_name']}")
                 unbilled.append({"id": a["id"],
                                  "client_id": a["client_id"],
+                                 "consultation_id": a["consultation_id"],
                                  "label": label, "fee": fee})
     except pymysql.MySQLError as e:
         print(f"Invoices failed: {e}")

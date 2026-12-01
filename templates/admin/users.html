@@ -79,6 +79,9 @@
             <td><span class="badge bg-secondary">{{ u.role }}</span></td>
             <td><span class="badge badge-{{ u.status }}">{{ u.status }}</span></td>
             <td class="action-cell">
+              <button type="button" class="icon-act icon-view" title="View details"
+                      onclick="openVetModal('viewUser{{ u.id }}');return false;">
+                <svg class="ic" aria-hidden="true"><use href="#i-view"></use></svg></button>
               {% if u.status == 'pending' %}
               <form method="POST" action="{{ url_for('admin_user_status', user_id=u.id) }}"
                     class="d-inline needs-confirm"
@@ -120,6 +123,38 @@
   </div></div>
 
   {% include "admin/_pager.html" %}
+
+  {% for u in users %}
+  <!-- View user record (read-only) -->
+  <div class="vet-overlay" id="viewUser{{ u.id }}" aria-hidden="true">
+    <div class="vet-modal-box">
+      <div class="vet-modal-header"><h3>{{ u.username }}</h3>
+        <p>{{ u.full_name|person_name }} · {{ u.role }}</p></div>
+      <div class="vet-modal-body">
+        <div class="form-section-card"><h4>Account</h4>
+          <dl class="row mb-0">
+            <dt class="col-5 text-muted">Username</dt>
+            <dd class="col-7">{{ u.username }}</dd>
+            <dt class="col-5 text-muted">Full name</dt>
+            <dd class="col-7">{{ u.full_name|person_name }}</dd>
+            <dt class="col-5 text-muted">Email</dt>
+            <dd class="col-7">{{ u.email or '—' }}</dd>
+            <dt class="col-5 text-muted">Role</dt>
+            <dd class="col-7"><span class="badge bg-secondary">{{ u.role }}</span></dd>
+            <dt class="col-5 text-muted">Status</dt>
+            <dd class="col-7"><span class="badge badge-{{ u.status }}">{{ u.status }}</span></dd>
+            <dt class="col-5 text-muted">Created</dt>
+            <dd class="col-7">{{ u.created_at|pretty_date }}</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="vet-modal-footer">
+        <button type="button" class="btn-modal-cancel"
+                onclick="closeVetModal('viewUser{{ u.id }}')">Close</button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
 
   <!-- Create modal (CPSC shell) -->
   <div class="vet-overlay" id="createUserModal" aria-hidden="true">

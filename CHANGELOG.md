@@ -1,5 +1,106 @@
 # Changelog
 
+## [Unreleased] — invoice lock, view popups, analytics scripts (2026-12-02)
+### Added
+- **View-details popups.** A single eye action now opens a read-only record
+  popup on Invoices (bill, visit, consultation and service fields), Services
+  (fee, duration, inclusions, availability), Vets (photo, contact, license,
+  bio, consults), Pets (identity, measurements, owner) and Users (account,
+  role, status). Staff see the eye wherever the page is open to them.
+- `script/inject_analytics.py` — adds tracked demo clients, pets, vets,
+  ~84 appointments across ten months plus upcoming bookings, queue tickets,
+  consultations and paid/unpaid/cancelled invoices. Every inserted id is
+  written to `script/_analytics_manifest.json` (git-ignored).
+- `script/remove_analytics.py` — deletes only the manifest ids, then resets
+  each touched table's `AUTO_INCREMENT` to `MAX(id) + 1` of the records that
+  remain, so numbering resumes right after the last user-created record.
+
+### Changed
+- **Issue Bill consultation number is now automatic.** The modal field is
+  read-only and filled from the chosen appointment; the server ignores any
+  posted value, reads the appointment's latest consultation and refuses to
+  bill a visit with no consultation. The Appointment Number dropdown lists
+  only the client's consulted visits without a live bill.
+- Invoices list query now carries consultation id, service name, visit date
+  and pet name for the new popup.
+
+### Verified
+- `py_compile` clean. Ran the full inject → remove cycle on the live DB:
+  baseline counts, max ids and `AUTO_INCREMENT` values were restored exactly
+  (client table still only Cetrin Jr. Valdehueza) and the manifest was
+  removed. All seven admin pages (invoices, services, vets, pets, users,
+  dashboard, revenue report) render 200 with the new popups via the Flask
+  test client.
+
+## [Unreleased] — landing polish: buttons, vets, motion (2026-12-01)
+### Added
+- **Vet directory cards.** Landing vets now show the vet's uploaded photo
+  (sprite stethoscope fallback) beside surname-first name, specialty and bio;
+  card grid is `col-12 col-sm-6 col-lg-4` so any number of active vets wraps
+  cleanly. Cards lift and the photo zooms on hover.
+- **Stat card icons.** Each "clinic in numbers" card carries a matching sprite
+  icon (paw / stethoscope / pulse / check) that fills teal on hover.
+- **Hero parallax.** `landing-effects.js` drifts and overscans the hero photo
+  as the page scrolls (desktop only, disabled for reduced motion).
+- **Interaction pass.** Nav links get an animated underline; every pill button
+  lifts with a shadow and the arrow nudges on hover (hero, navbar, login
+  curtain); the booking "Book Now" button lifts; Popular Visits icon tiles
+  flip to teal on card hover.
+- `app.py` landing query now reads `photo` + `bio` for vets.
+
+### Changed
+- Removed the **Book Direct** button from Get in Touch and from the footer's
+  Hours column.
+- Get in Touch photo is now an inset rounded 4:3 card (about 10% smaller than
+  the full column) instead of a full-bleed portrait.
+
+### Verified
+- Headless Edge (1440px and 390px): 29/29 reveals, stat icons render, vet card
+  shows the uploaded photo, hero transform applied on scroll, nav underline and
+  booking hover captured; cloning the vet card to 3 confirmed the responsive
+  row; zero "Book Direct" occurrences remain. `py_compile` clean.
+
+## [Unreleased] — landing page refresh (2026-12-01)
+### Added
+- **Live landing data.** "Our clinic in numbers" now reads real counts
+  (distinct pets seen, active vets, active services, consultations) with a
+  scroll-triggered count-up, and **Popular Visits** is generated server-side
+  from the top 3 services by appointment count (`SERVICE_ICONS` maps each
+  service to a sprite icon).
+- **Scroll reveal + gallery zoom.** A `.js`-gated IntersectionObserver
+  reveal (`static/js/landing-effects.js`) fades sections in on scroll, with a
+  `prefers-reduced-motion` fallback; welcome photos zoom and show a caption on
+  hover.
+- **New landing images** copied from `pictures/` to `static/images/`
+  (`landing-dog.webp`, `landing-cat.png`, `landing-hamster.webp`,
+  `landing-rabbit.jpg`), used as the four-species welcome gallery.
+
+### Changed
+- Welcome copy simplified ("We care for dogs, cats, hamsters and rabbits —
+  checkups, vaccines, grooming and more…"); services hint paragraph removed.
+- **Popular Visits** is now an icon-card grid (no photos, no "Book a Visit"
+  button, no fee footnote) with a fixed label column so Fee/Duration/Includes
+  line up.
+- Booking intro simplified ("Fill in the details and we'll call to confirm.");
+  every booking field blocks browser autofill/save (`autocomplete="off"`,
+  readonly-until-focus, form reset on `pageshow`); the hard-coded helper date
+  under Date is gone.
+- Contact and footer: Purok 3, Tupsan / Mambajao, Camiguin; 0935 916 7682;
+  pawsandcare@gmail.com (placeholder email on purpose); footer credit line
+  removed.
+
+### Fixed
+- Hero photo crop (`object-position: 50% 24%`) so the puppy's face is framed
+  instead of an extreme close-up.
+- Services and Get in Touch text columns are vertically centred; the Get in
+  Touch "Book Direct" button no longer stretches full width.
+
+### Verified
+- 21 server-side render checks (images, copy, stats, autocomplete, contact);
+  headless Edge CDP full-page render showed 29/29 reveal elements visible;
+  close-up clips of Popular Visits and the booking form confirm alignment;
+  `py_compile` clean.
+
 ## [Unreleased] — consultation/client popups, re-bill after cancel, pet height, phone law (2026-12-01)
 ### Added
 - **Pet height.** `pets.height DECIMAL(5,2) NULL` (idempotent upgrade in

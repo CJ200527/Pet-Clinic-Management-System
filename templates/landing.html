@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paws & Care — Pet Clinic</title>
   <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}?v=20261008" rel="stylesheet">
-  <link href="{{ url_for('static', filename='css/landing.css') }}?v=20261118b" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/landing.css') }}?v=20261201d" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/vet-modals.css') }}?v=20261118b" rel="stylesheet">
+  <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
 {% include "_sprite.html" %}
@@ -55,17 +56,25 @@
 <!-- 2. ABOUT -->
 <section id="about" class="section text-center">
   <div class="container">
-    <div class="eyebrow">Welcome to Paws & Care</div>
-    <h2 class="serif">A Clinic That Treats Pets Like Family</h2>
+    <div class="eyebrow reveal">Welcome to Paws & Care</div>
+    <h2 class="serif reveal">A Clinic That Treats Pets Like Family</h2>
     <div class="row justify-content-center"><div class="col-lg-8">
-      <p>From first vaccines to senior care, our vets look after dogs, cats and small
-         companions with gentle hands and modern equipment. Walk-ins welcome — bookings first.</p>
+      <p class="reveal">We care for dogs, cats, hamsters and rabbits — checkups, vaccines,
+         grooming and more. Walk-ins are welcome, and booking ahead saves you a wait.</p>
     </div></div>
     <div class="row gallery g-3 mt-2">
-      <div class="col-6 col-md-3"><img src="{{ url_for('static', filename='images/455224596_371521639331305_5073043319565174408_n.png') }}" alt="Cat patient"></div>
-      <div class="col-6 col-md-3"><img src="{{ url_for('static', filename='images/791436288_1609101174218823_7364752683352321981_n.png') }}" alt="Groomed dog"></div>
-      <div class="col-6 col-md-3"><img src="{{ url_for('static', filename='images/825261062_1640727324374848_3301050960426003497_n.png') }}" alt="Clinic buddy"></div>
-      <div class="col-6 col-md-3"><img src="{{ url_for('static', filename='images/825261076_1785071046145815_8653558254214484580_n.png') }}" alt="Happy patient"></div>
+      <div class="col-6 col-md-3 reveal"><figure class="gallery-item">
+        <img src="{{ url_for('static', filename='images/landing-dog.webp') }}" alt="A happy dog">
+        <figcaption>Dogs</figcaption></figure></div>
+      <div class="col-6 col-md-3 reveal"><figure class="gallery-item">
+        <img src="{{ url_for('static', filename='images/landing-cat.png') }}" alt="A calm cat">
+        <figcaption>Cats</figcaption></figure></div>
+      <div class="col-6 col-md-3 reveal"><figure class="gallery-item">
+        <img src="{{ url_for('static', filename='images/landing-hamster.webp') }}" alt="A small hamster">
+        <figcaption>Hamsters</figcaption></figure></div>
+      <div class="col-6 col-md-3 reveal"><figure class="gallery-item">
+        <img src="{{ url_for('static', filename='images/landing-rabbit.jpg') }}" alt="A gentle rabbit">
+        <figcaption>Rabbits</figcaption></figure></div>
     </div>
   </div>
 </section>
@@ -73,10 +82,10 @@
 <!-- 3. SERVICES SPLIT -->
 <section id="services" class="section section-gray p-0">
   <div class="container-fluid"><div class="row g-0">
-    <div class="col-md-6">
+    <div class="col-md-6 reveal">
       <img class="split-img" src="{{ url_for('static', filename='images/681096616_2214841076018491_6061921404166511498_n.png') }}" alt="Dog and cat together">
     </div>
-    <div class="col-md-6 p-5">
+    <div class="col-md-6 p-5 reveal d-flex flex-column justify-content-center">
       <div class="eyebrow">What we offer</div>
       <h2 class="serif">Complete Care for Every Paw</h2>
       {% set offered = [
@@ -91,7 +100,7 @@
         {% for label, key, icon in offered %}
         {% set ns = namespace(svc=None) %}
         {% for s in services %}{% if s.name == key %}{% set ns.svc = s %}{% endif %}{% endfor %}
-        <div class="col-6 col-lg-4">
+        <div class="col-6 col-lg-4 reveal">
           <button type="button" class="amenity" aria-expanded="false"
                   aria-label="{{ label }} — view what is included"
                   data-svc-label="{{ label }}" data-svc-name="{{ key }}"
@@ -106,7 +115,6 @@
         </div>
         {% endfor %}
       </div>
-      <p class="services-hint">Tap a service to see the fee and what is included. Keep several open to compare.</p>
     </div>
   </div></div>
 </section>
@@ -117,78 +125,68 @@
 <!-- 4. STATS -->
 <section class="section text-center">
   <div class="container">
-    <div class="eyebrow">Our clinic in numbers</div>
-    <div class="row g-3 mt-2">
-      <div class="col-6 col-md-3"><div class="stat-num">500+</div><div>Pets Cared</div></div>
-      <div class="col-6 col-md-3"><div class="stat-num">{{ vets|length if vets else '3' }}</div><div>Expert Vets</div></div>
-      <div class="col-6 col-md-3"><div class="stat-num">6</div><div>Core Services</div></div>
-      <div class="col-6 col-md-3"><div class="stat-num">100%</div><div>Commitment</div></div>
+    <div class="eyebrow reveal">Our clinic in numbers</div>
+    <div class="row g-3 mt-2 stat-row">
+      <div class="col-6 col-md-3 reveal"><div class="stat-card">
+        <span class="stat-icon" aria-hidden="true"><svg class="ic"><use href="#i-paw"></use></svg></span>
+        <div class="stat-num" data-count="{{ stats.pets }}">{{ stats.pets }}</div>
+        <div>Pets Cared</div></div></div>
+      <div class="col-6 col-md-3 reveal"><div class="stat-card">
+        <span class="stat-icon" aria-hidden="true"><svg class="ic"><use href="#i-stethoscope"></use></svg></span>
+        <div class="stat-num" data-count="{{ vets|length }}">{{ vets|length }}</div>
+        <div>Expert Vets</div></div></div>
+      <div class="col-6 col-md-3 reveal"><div class="stat-card">
+        <span class="stat-icon" aria-hidden="true"><svg class="ic"><use href="#i-pulse"></use></svg></span>
+        <div class="stat-num" data-count="{{ services|length }}">{{ services|length }}</div>
+        <div>Core Services</div></div></div>
+      <div class="col-6 col-md-3 reveal"><div class="stat-card">
+        <span class="stat-icon" aria-hidden="true"><svg class="ic"><use href="#k-check"></use></svg></span>
+        <div class="stat-num" data-count="{{ stats.visits }}">{{ stats.visits }}</div>
+        <div>Visits Completed</div></div></div>
     </div>
   </div>
 </section>
 
-<!-- 5. FEATURED CARDS -->
+<!-- 5. POPULAR VISITS -->
 <section class="section section-gray">
   <div class="container">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="mb-3 reveal">
+      <div class="eyebrow">Most booked</div>
       <h2 class="serif mb-0">Popular Visits</h2>
-      <a href="#booking-wrap" class="btn btn-outline-ink btn-sm btn-pill">Book a Visit</a>
     </div>
-    {% set pick = namespace(checkup=None, vax=None, groom=None) %}
-    {% for s in services %}
-      {% if s.name == 'General Checkup' %}{% set pick.checkup = s %}{% endif %}
-      {% if s.name == 'Vaccination' %}{% set pick.vax = s %}{% endif %}
-      {% if s.name == 'Grooming' %}{% set pick.groom = s %}{% endif %}
-    {% endfor %}
+    {% if popular %}
     <div class="row g-4">
-      <div class="col-md-4"><div class="svc-card">
-        <img src="{{ url_for('static', filename='images/668105126_2516458012117969_1397912013581742414_n.png') }}" alt="Dog checkup">
-        <div class="p-3">
-          <h5 class="serif">General Checkup</h5>
-          <table class="spec-table">
-            <tr><td>Fee</td><td class="price">₱{{ '%.2f'|format(pick.checkup.fee) if pick.checkup else '500.00' }}</td></tr>
-            <tr><td>Duration</td><td>{{ pick.checkup.duration if pick.checkup and pick.checkup.duration else '30 min' }}</td></tr>
-            <tr><td>Includes</td><td>{{ pick.checkup.inclusions if pick.checkup and pick.checkup.inclusions else 'Exam + health advice' }}</td></tr>
-          </table>
-          <a href="#booking-wrap" class="btn btn-vet btn-pill btn-sm mt-2">Book</a>
-        </div>
-      </div></div>
-      <div class="col-md-4"><div class="svc-card">
-        <img src="{{ url_for('static', filename='images/455224596_371521639331305_5073043319565174408_n.png') }}" alt="Cat vaccination">
-        <div class="p-3">
-          <h5 class="serif">Vaccination</h5>
-          <table class="spec-table">
-            <tr><td>Fee</td><td class="price">₱{{ '%.2f'|format(pick.vax.fee) if pick.vax else '600.00' }}</td></tr>
-            <tr><td>Duration</td><td>{{ pick.vax.duration if pick.vax and pick.vax.duration else '20 min' }}</td></tr>
-            <tr><td>Includes</td><td>{{ pick.vax.inclusions if pick.vax and pick.vax.inclusions else 'Vaccine dose + record' }}</td></tr>
-          </table>
-          <a href="#booking-wrap" class="btn btn-vet btn-pill btn-sm mt-2">Book</a>
-        </div>
-      </div></div>
-      <div class="col-md-4"><div class="svc-card">
-        <img src="{{ url_for('static', filename='images/791436288_1609101174218823_7364752683352321981_n.png') }}" alt="Grooming">
-        <div class="p-3">
-          <h5 class="serif">Groom &amp; Shine</h5>
-          <table class="spec-table">
-            <tr><td>Fee</td><td class="price">₱{{ '%.2f'|format(pick.groom.fee) if pick.groom else '500.00' }}</td></tr>
-            <tr><td>Duration</td><td>{{ pick.groom.duration if pick.groom and pick.groom.duration else '1 hour' }}</td></tr>
-            <tr><td>Includes</td><td>{{ pick.groom.inclusions if pick.groom and pick.groom.inclusions else 'Bath + trim + nails' }}</td></tr>
-          </table>
-          <a href="#booking-wrap" class="btn btn-vet btn-pill btn-sm mt-2">Book</a>
-        </div>
-      </div></div>
+      {% for s in popular %}
+      <div class="col-md-4 reveal">
+        <article class="visit-card">
+          <div class="visit-top">
+            <span class="visit-icon" aria-hidden="true">
+              <svg class="ic"><use href="#{{ s.icon }}"></use></svg></span>
+            {% if s.visits %}<span class="visit-tag">{{ s.visits }} booked</span>{% endif %}
+          </div>
+          <h5 class="serif">{{ s.name }}</h5>
+          <dl class="visit-specs">
+            <div><dt>Fee</dt><dd class="price">₱{{ '%.2f'|format(s.fee) }}</dd></div>
+            <div><dt>Duration</dt><dd>{{ s.duration or '—' }}</dd></div>
+          </dl>
+          <p class="visit-inc"><span>Includes</span>{{ s.inclusions or 'Ask the clinic for the current inclusions.' }}</p>
+        </article>
+      </div>
+      {% endfor %}
     </div>
-    <small class="text-muted">Current fixed fees — the clinic confirms the final charge at check-in.</small>
+    {% else %}
+    <p class="text-muted mb-0">Our services are being prepared.</p>
+    {% endif %}
   </div>
 </section>
 
 <!-- 6. BOOKING BAR -->
 <section id="booking-wrap" class="section">
   <div class="container">
-    <div class="text-center mb-3">
+    <div class="text-center mb-3 reveal">
       <div class="eyebrow">Skip the line</div>
       <h2 class="serif">Book Your Visit</h2>
-      <p class="text-muted">No account needed — fill this in and we'll confirm by phone.</p>
+      <p class="text-muted">Fill in the details and we’ll call to confirm.</p>
     </div>
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
@@ -197,34 +195,42 @@
         {% endfor %}
       {% endif %}
     {% endwith %}
-    <form class="booking-bar" method="POST" action="{{ url_for('book_guest') }}">
+    <form class="booking-bar reveal" id="bookingForm" method="POST"
+          action="{{ url_for('book_guest') }}" autocomplete="off">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <div class="row g-3">
         <div class="col-md-3">
           <label class="form-label" for="gName">Full Name</label>
-          <input id="gName" type="text" name="guest_name" class="form-control" maxlength="50" required placeholder="e.g. Maria Clara ñ. Santos">
+          <input id="gName" type="text" name="guest_name" class="form-control" maxlength="50" required
+                 placeholder="e.g. Maria Clara Santos" autocomplete="off"
+                 autocapitalize="off" autocorrect="off" spellcheck="false"
+                 readonly onfocus="this.removeAttribute('readonly')">
           <div id="gNameHelp" class="form-text text-muted" style="font-size: 0.72rem;">Letters, spaces, periods & ñ only.</div>
         </div>
         <div class="col-md-2" style="max-width: 220px;">
-          <label class="form-label" for="gPhone">Phone (PH 11 Digits)</label>
+          <label class="form-label" for="gPhone">Phone Number</label>
           <input id="gPhone" type="tel" name="phone" class="form-control" maxlength="11"
                  pattern="09[0-9]{9}" inputmode="numeric" title="11 digits, starts with 09"
-                 required placeholder="09XXXXXXXXX">
+                 required placeholder="09XXXXXXXXX" autocomplete="off"
+                 readonly onfocus="this.removeAttribute('readonly')">
+          <div class="form-text text-muted" style="font-size: 0.72rem;">11 digits, starts with 09.</div>
         </div>
         <div class="col-md-2">
           <label class="form-label" for="gPet">Pet Name</label>
-          <input id="gPet" type="text" name="pet_name" class="form-control" maxlength="30" required placeholder="Max 30 chars">
+          <input id="gPet" type="text" name="pet_name" class="form-control" maxlength="30" required
+                 placeholder="Max 30 chars" autocomplete="off" spellcheck="false"
+                 readonly onfocus="this.removeAttribute('readonly')">
         </div>
         <div class="col-md-2">
           <label class="form-label" for="gSpecies">Species</label>
-          <select id="gSpecies" name="species" class="form-select" required>
+          <select id="gSpecies" name="species" class="form-select" required autocomplete="off">
             <option>Dog</option><option>Cat</option>
             <option>Hamster</option><option>Rabbit</option>
           </select>
         </div>
         <div class="col-md-3">
           <label class="form-label" for="bService">Service</label>
-          <select id="bService" name="service" class="form-select">
+          <select id="bService" name="service" class="form-select" autocomplete="off">
             {% if services %}
               {% for s in services %}
               <option value="{{ s.name }}">{{ s.name }} — ₱{{ '%.2f'|format(s.fee) }}</option>
@@ -241,12 +247,14 @@
         </div>
         <div class="col-md-3">
           <label class="form-label" for="bDate">Date</label>
-          <input id="bDate" type="date" name="appointment_date" class="form-control" min="{{ today }}" required>
-          <div id="bDatePretty" class="form-text text-muted" style="font-size: 0.72rem;">August 30, 2026</div>
+          <input id="bDate" type="date" name="appointment_date" class="form-control" min="{{ today }}" required
+                 autocomplete="off" readonly onfocus="this.removeAttribute('readonly')">
+          <div id="bDatePretty" class="form-text text-muted" style="font-size: 0.72rem;"></div>
         </div>
         <div class="col-md-3">
           <label class="form-label" for="bTime">Time</label>
-          <input id="bTime" type="time" name="appointment_time" class="form-control" required>
+          <input id="bTime" type="time" name="appointment_time" class="form-control" required
+                 autocomplete="off" readonly onfocus="this.removeAttribute('readonly')">
         </div>
         <div class="col-md-3">
           <label class="form-label invisible d-none d-md-block">&nbsp;</label>
@@ -265,11 +273,22 @@
     <div class="row justify-content-center g-3 mt-2">
       {% if vets %}
         {% for vet in vets %}
-        <div class="col-md-4"><div class="amenity">
-          <div class="ic"><svg aria-hidden="true"><use href="#i-stethoscope"></use></svg></div>
-          <strong>Dr. {{ vet.full_name }}</strong><br>
-          <small class="text-muted">{{ vet.specialty or 'Licensed Veterinarian' }}</small>
-        </div></div>
+        <div class="col-12 col-sm-6 col-lg-4 reveal"><article class="vet-card">
+          <div class="vet-card-top">
+            <span class="vet-photo" aria-hidden="{{ 'true' if vet.photo else 'false' }}">
+              {% if vet.photo %}
+              <img src="{{ vet_photo_url(vet.photo) }}" alt="Dr. {{ vet.full_name }}">
+              {% else %}
+              <svg class="ic"><use href="#i-stethoscope"></use></svg>
+              {% endif %}
+            </span>
+            <div class="vet-meta">
+              <strong>Dr. {{ vet.full_name }}</strong>
+              <span>{{ vet.specialty or 'Licensed Veterinarian' }}</span>
+            </div>
+          </div>
+          {% if vet.bio %}<p class="vet-bio">{{ vet.bio }}</p>{% endif %}
+        </article></div>
         {% endfor %}
       {% else %}
         <p class="text-muted">Our veterinary team will be introduced here.</p>
@@ -281,16 +300,16 @@
 <!-- 8. CONTACT SPLIT -->
 <section id="contact" class="section p-0">
   <div class="container-fluid"><div class="row g-0">
-    <div class="col-md-6 p-5">
+    <div class="col-md-6 p-5 reveal d-flex flex-column justify-content-center align-items-start">
       <div class="eyebrow">Get in touch</div>
       <h2 class="serif">Visit the Clinic</h2>
-      <p>Main St., Your Town<br>
-        <svg class="ic line-ic" aria-hidden="true"><use href="#i-phone"></use></svg>0917-000-0000<br>
-        <svg class="ic line-ic" aria-hidden="true"><use href="#i-mail"></use></svg>hello@petclinic.local</p>
-      <p class="text-muted"><small>Open Mon–Sat, 8am–6pm. (Confirm address, number & hours.)</small></p>
-      <a href="#booking-wrap" class="btn btn-dark btn-pill">Book Direct</a>
+      <p>Purok 3, Tupsan<br>
+        Mambajao, Camiguin<br>
+        <svg class="ic line-ic" aria-hidden="true"><use href="#i-phone"></use></svg>0935 916 7682<br>
+        <svg class="ic line-ic" aria-hidden="true"><use href="#i-mail"></use></svg>pawsandcare@gmail.com</p>
+      <p class="text-muted"><small>Open Mon–Sat, 8am–6pm.</small></p>
     </div>
-    <div class="col-md-6">
+    <div class="col-md-6 reveal contact-photo">
       <img class="split-img" src="{{ url_for('static', filename='images/825261115_1667773508300662_6159598442790918932_n.png') }}" alt="Clinic patient">
     </div>
   </div></div>
@@ -311,16 +330,15 @@
       </div>
       <div class="col-md-3">
         <h6>Contact</h6>
-        <small>Main St., Your Town<br>0917-000-0000<br>hello@petclinic.local</small>
+        <small>Purok 3, Tupsan<br>Mambajao, Camiguin<br>0935 916 7682<br>pawsandcare@gmail.com</small>
       </div>
       <div class="col-md-3">
         <h6>Hours</h6>
-        <small>Mon–Sat: 8am–6pm<br>Sun: Emergency only</small><br>
-        <a href="#booking-wrap" class="btn btn-light btn-pill btn-sm mt-2">Book Direct</a>
+        <small>Mon–Sat: 8am–6pm<br>Sun: Emergency only</small>
       </div>
     </div>
     <hr>
-    <small>© 2026 Paws & Care Pet Clinic • Flask + MySQL • BSIT IPT 101</small>
+    <small>© 2026 Paws &amp; Care Pet Clinic</small>
   </div>
 </footer>
 
@@ -372,6 +390,7 @@
   </div>
 </div>
 <script src="{{ url_for('static', filename='js/landing-services.js') }}?v=20261118b"></script>
+<script src="{{ url_for('static', filename='js/landing-effects.js') }}?v=20261201e"></script>
 <script src="{{ url_for('static', filename='js/main.js') }}?v=20261117a"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -379,7 +398,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const gPhone = document.getElementById('gPhone');
   const bDate = document.getElementById('bDate');
   const bDatePretty = document.getElementById('bDatePretty');
-  
+  const bookingForm = document.getElementById('bookingForm');
+
+  // Public form: never keep or restore typed details in the browser.
+  if (bookingForm) {
+    window.addEventListener('pageshow', () => bookingForm.reset());
+  }
 
   if (gName) {
     gName.addEventListener('input', (e) => {
@@ -409,7 +433,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (bDate && bDatePretty) {
     bDate.addEventListener('change', (e) => {
       if (!e.target.value) {
-        bDatePretty.textContent = 'August 30, 2026';
+        bDatePretty.textContent = '';
         return;
       }
       const parts = e.target.value.split('-');

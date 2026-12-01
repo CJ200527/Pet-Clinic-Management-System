@@ -1,6 +1,109 @@
 # SESSION.md — AI Continuity Log (read this every new session)
 
-## Last Done (2026-12-01 — consultations/invoices/pets/phones round)
+## Last Done (2026-12-02 — invoice lock, view popups, analytics scripts)
+- **Invoice consultation number locked:** Issue Bill's Consultation Number is
+  read-only and filled from the chosen appointment (server reads the latest
+  consultation for that appointment; posted values are ignored). A visit with
+  no consultation cannot be billed and the dropdown lists only consulted
+  visits without a live bill.
+- **View-details popups:** eye action + read-only popup on Invoices, Services,
+  Vets, Pets and Users (CPSC shell, available to Staff where the page opens).
+- **Analytics scripts:** `script/inject_analytics.py` adds tracked demo
+  records (12 clients, 16 pets, 4 vets, ~84 appointments, queue tickets,
+  consultations, invoices across ~10 months) and writes
+  `script/_analytics_manifest.json`. `script/remove_analytics.py` deletes only
+  those manifest ids and resets every touched table's AUTO_INCREMENT to
+  `MAX(id)+1` of the remaining user records. Prompt words: `INJECT` /
+  `REMOVE` (or `--yes`).
+- **Verified:** `py_compile`; full inject → remove cycle restored the exact
+  baseline counts/max ids/AUTO_INCREMENT (user records untouched, manifest
+  deleted); invoices/services/vets/pets/users/dashboard/revenue all render
+  200 with injected data. AGENTS.md money law updated.
+- **Status:** committed and pushed in this round at the user's request.
+
+### Next Steps (demo day)
+1. Restart the server: `Ctrl+C`, then `$env:PORT=5001; python app.py` →
+   `http://127.0.0.1:5001/`, `Admin` / `123`.
+2. For a full-looking demo: `python script/inject_analytics.py --yes`, show
+   dashboards/reports, then `python script/remove_analytics.py --yes` before
+   entering real records.
+3. Invoices → Issue Bill: pick a client, pick a consulted visit; Consultation
+   Number and Amount fill automatically (no typing).
+4. Click the eye on Invoices / Services / Vets / Pets / Users to see the new
+   read-only popups.
+
+## Earlier (2026-12-01 — landing polish round 2)
+- **Buttons removed:** "Book Direct" is gone from Get in Touch and from the
+  footer's Hours column.
+- **Get in Touch photo:** now an inset rounded 4:3 card (~10% smaller than the
+  full column) instead of a full-bleed portrait.
+- **Vet directory:** landing query reads `photo` + `bio`; cards show the
+  uploaded vet photo (stethoscope fallback) beside name/specialty/bio, lift on
+  hover and zoom the photo; grid is `col-12 col-sm-6 col-lg-4` so new vets wrap
+  responsively (verified with a 3-card DOM clone).
+- **Stats:** each card has a matching sprite icon (paw / stethoscope / pulse /
+  check) that fills teal on hover.
+- **Motion consistency:** animated nav underline, shared pill-button lift +
+  shadow + arrow nudge, booking "Book Now" lift, Popular Visits icon tile flip,
+  and a desktop-only hero photo parallax; all disabled under reduced motion.
+- Versions: `landing.css?v=20261201d`, `landing-effects.js?v=20261201e`.
+- **Verified:** headless Edge at 1440px and 390px — 29/29 reveals, hero
+  transform applied, vet photo rendered, 3-card vet row, mobile booking/contact
+  fine, no "Book Direct" left, `py_compile` clean; temp server/CDP stopped.
+- **Committed** together with the 2026-12-02 admin round (user-approved).
+
+### Next Steps (demo day)
+1. Restart the running server so the landing changes load: `Ctrl+C`, then
+   `$env:PORT=5001; python app.py` → `http://127.0.0.1:5001/`, `Admin` / `123`.
+2. Scroll the landing page: sections fade in, stats count up, the hero photo
+   drifts slightly, nav links underline on hover, pills lift.
+3. Vets section shows each active vet with photo; add a vet in Settings to see
+   the row wrap. Popular Visits = top 3 services by appointment count.
+4. Booking form fields stay empty after reload; submit once to confirm the
+   guest booking still lands in Appointments.
+5. Nothing is committed — commit and push only if asked.
+
+## Earlier (2026-12-01 — landing page refresh round 1)
+- **Round D work committed and pushed first** (commit `31731cd`) as the user
+  required before this round started.
+- **Welcome gallery:** the four `pictures/` animal photos were copied to
+  `static/images/` (dog/cat/hamster/rabbit) and shown as rounded photos with
+  hover zoom + caption overlay. Welcome copy simplified.
+- **Services:** removed the "Tap a service…" hint; the text column is now
+  vertically centred against the split photo.
+- **Clinic in numbers:** real DB values (distinct pets seen, active vets,
+  active services, consultations) with a scroll-triggered count-up.
+- **Popular Visits:** server-side top-3 services by appointment count, rendered
+  as icon cards (sprite `SERVICE_ICONS`) with an aligned Fee/Duration/Includes
+  column; no photos, no "Book a Visit" button, no fee footnote.
+- **Booking:** simpler intro, autofill/save blocked on every field
+  (`autocomplete=off`, readonly-until-focus, `pageshow` reset); stale
+  "August 30, 2026" helper removed; phone label/hint clarified.
+- **Get in Touch + footer:** Purok 3, Tupsan / Mambajao, Camiguin;
+  0935 916 7682; pawsandcare@gmail.com (placeholder); footer credit removed.
+- **Motion:** `static/js/landing-effects.js` adds IntersectionObserver reveals
+  and the count-up (`.js` gate, reduced-motion fallback); `landing.css`
+  `?v=20261201b`, `landing-effects.js?v=20261201d`.
+- **Fixed after visual review:** hero `object-position 50% 24%` (was cropping
+  the puppy to a blurry close-up), services/contact columns centred, contact
+  "Book Direct" no longer full width.
+- **Verified:** 21 render checks passed (one stale version-string expectation
+  in the temp script only), headless Edge full-page render 29/29 reveals,
+  close-up clips of Popular Visits + booking form confirm alignment,
+  `py_compile` clean, live server on 5001 still 200. Temp scripts and the
+  5002/9223 helper processes were removed.
+- **Uncommitted:** this landing round (commit only if the user asks).
+
+### Next Steps (demo day)
+1. Restart the running server so the landing changes load: `Ctrl+C`, then
+   `$env:PORT=5001; python app.py` → `http://127.0.0.1:5001/`, `Admin` / `123`.
+2. Scroll the landing page: sections fade in, the stats count up, the four
+   photos zoom on hover, service cards still open the detail dock.
+3. Booking form: fields should stay empty after a reload/back navigation;
+   submit once to confirm the guest booking still lands in Appointments.
+4. Nothing from this round is committed — commit and push only if asked.
+
+## Earlier (2026-12-01 — consultations/invoices/pets/phones round)
 - **Consultations:** diagnosis, treatment and notes are all required
   (server-side too); the eye icon opens a read-only popup
   (`viewConsult<id>`) instead of the old detail page; `/consultations/<id>`

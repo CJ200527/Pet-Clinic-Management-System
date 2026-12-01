@@ -33,9 +33,11 @@ Read `SESSION.md` at the start of every new session, then update it at the end.
   auto-queue for that appointment),
   `/services` (read: admin+staff; fee/duration/inclusions/availability edit:
   admin + own password; services are fixed — no create/delete),
-  `/invoices` (read: admin+staff; issue: admin — appointment required, the
-  dropdown lists only the chosen client's visits with no invoice, amount is
-  `services.fee` server-side), `/invoices/<id>/status`
+  `/invoices` (read: admin+staff; issue: admin — appointment and its recorded
+  consultation required, the dropdown lists only the chosen client's consulted
+  visits with no live invoice, the consultation number is read-only and
+  automatic from the appointment, amount is `services.fee` server-side),
+  `/invoices/<id>/status`
   (admin-only + own password),
   `/users/<id>/status` (admin-only + own password), `/vets/<id>/status`
   (admin-only + own password),
@@ -163,11 +165,15 @@ Read `SESSION.md` at the start of every new session, then update it at the end.
     amount is always `services.fee` server-side; never accept a client-posted
     amount. Editing a fee applies to future consultations only (issued
     invoices keep their amount). Manual **Issue Bill** requires an appointment
-    (approved or completed, service in the price list, fee above zero, no
-    **live** invoice — `status <> 'cancelled'`) and derives the amount from
-    that service too — the modal's Appointment Number dropdown lists only the
-    chosen client's visits without a live bill, so a visit whose bill was
-    cancelled can be billed again while cancelled rows stay as audit history.
+    (approved or completed, service in the price list, fee above zero, a
+    recorded consultation, no **live** invoice — `status <> 'cancelled'`) and
+    derives the amount from that service too. The consultation number is never
+    typed: it is read from the appointment's consultation (latest row) and the
+    form's read-only field only displays it; a visit with no consultation
+    cannot be billed. The modal's Appointment Number dropdown lists only the
+    chosen client's consulted visits without a live bill, so a visit whose bill
+    was cancelled can be billed again while cancelled rows stay as audit
+    history.
     A consultation refuses to create a second live bill for the same
     appointment. Landing/booking/appointment dropdowns read
     the active service list, and marking a queue entry done must hand off to
