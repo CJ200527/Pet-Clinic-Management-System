@@ -14,6 +14,7 @@
         <div class="row">
           <div class="col-6 mb-2"><label class="form-label">Species</label>
             <select name="species" class="form-select">
+              {% if pet.species not in species_choices %}<option value="{{ pet.species }}" selected>{{ pet.species }} (legacy)</option>{% endif %}
               {% for s in species_choices %}<option value="{{ s }}" {% if s == pet.species %}selected{% endif %}>{{ s }}</option>{% endfor %}
             </select></div>
           <div class="col-6 mb-2"><label class="form-label">Gender</label>
@@ -27,8 +28,10 @@
         <div class="row">
           <div class="col-6 mb-2"><label class="form-label">Age</label>
             <input type="number" name="age" value="{{ pet.age if pet.age is not none else '' }}" min="0" class="form-control"></div>
-          <div class="col-6 mb-3"><label class="form-label">Weight (kg)</label>
+          <div class="col-6 mb-2"><label class="form-label">Weight (kg)</label>
             <input type="number" name="weight" value="{{ pet.weight if pet.weight is not none else '' }}" min="0" step="0.01" class="form-control"></div>
+          <div class="col-6 mb-2"><label class="form-label">Height (cm)</label>
+            <input type="number" name="height" value="{{ pet.height if pet.height is not none else '' }}" min="0" max="300" step="0.01" class="form-control"></div>
         </div>
         <button class="btn btn-primary w-100">Save</button>
       </form>

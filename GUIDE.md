@@ -45,16 +45,20 @@ The **Paws & Care Pet Clinic Management System** runs the clinic's day online:
 ## 3. The life of one patient
 
 ```
-[Client books on /]  →  [Admin approves]  →  [Queue number]  →  [Consult + bill]  →  [Pay + receipt]
+[Client books on /]  →  [Staff/Admin approves + assigns vet]  →  [Queue number]  →  [Consult + bill]  →  [Pay + receipt]
 ```
 
 1. **Book** — the guest fills in the booking bar on the landing page (name, phone,
    pet, date, time, service). A new client + pet is created automatically.
    The booking arrives as **pending**.
-2. **Approve** — Appointments page → **✔** (accept) or **✕** (decline). Admin only.
+2. **Approve** — Appointments page → **✔** opens the booking with a vet picker;
+   choose the **attending vet** and press **Approve & Assign** (Admin or Staff,
+   no password). **✕ reject** stays Admin-only and asks for the password.
+   A booking can never be approved without a vet.
 3. **Queue** — the patient gets a turn number for the day.
-4. **Consult** — the vet records the service, diagnosis, treatment and
-   prescription. The service's fixed fee becomes the bill.
+4. **Consult** — the vet fills in diagnosis, treatment and notes (all
+   required). The service's fixed fee becomes the bill; the record opens in a
+   popup after saving.
 5. **Pay** — the fixed fee creates an **unpaid invoice** automatically.
    Mark it **paid** → a receipt with a **PAID** stamp appears → print it.
 
@@ -75,25 +79,34 @@ The **Paws & Care Pet Clinic Management System** runs the clinic's day online:
 - **New Appointment** (Staff or Admin) books a walk-in or phone client.
   Pick an existing client or type a new owner + phone, then pick or create the
   pet. It saves as **approved** and can be queued in the same step.
-- **✔ approve**, **✕ reject** (Admin) for guest bookings.
+- **✔ approve** opens a details window with a required **attending vet** picker
+  (Admin + Staff; no password). **✕ reject** is Admin-only and asks for the
+  admin password.
 - Search + funnel (Period / Status) sit in the action bar.
 
 ### Queue (`/admin/queue`)
 - **Add to Queue** (Staff or Admin) gives a number; numbering is per day.
-- **Now-Serving** strip + the next two patients.
+- **Now-Serving** strip + the next two patients. **Emergency** tickets sort
+  first (and carry a red priority tag) even when they arrived later.
 - The serve / complete icon (Admin + Staff). **Complete (check)** jumps straight
-  to the consultation form with the appointment, vet and service prefilled.
+  to the consultation form with the appointment, vet and service locked.
 - Auto-refresh every 30 seconds (with a pause toggle).
 
 ### Consultations (`/admin/consultations`)
-- **Log Consultation** → appointment + pet + **service** + **attending vet**
-  (active only). The service from the booking is preselected and shows its
-  fixed fee + inclusions.
-- Diagnosis, treatment, notes.
+- **Log Consultation** → appointment + pet. The **service** is fixed by the
+  appointment (name, fee and inclusions shown, not editable) and the
+  **attending vet** is locked to the vet assigned at approval. If a booking has
+  no vet yet, choose one here.
+- The server also derives the service and vet from the appointment, so a
+  tampered form cannot change the service or the price.
+- Diagnosis, treatment and notes are **all required** — the record cannot be
+  saved with any of them empty.
 - Saving completes the appointment and creates an **unpaid invoice** for the
-  fixed service fee (zero fee = no invoice).
-- Detail page → add a **prescription** as plain text (medicine, dosage,
-  instructions). No stock numbers to maintain.
+  fixed service fee (zero fee = no invoice), then reopens the saved record in a
+  popup.
+- The **eye** icon on a row opens that consultation in a popup (visit details,
+  diagnosis, treatment, notes). Prescriptions are retired — everything lives in
+  the one record.
 
 ### Services (`/admin/services`)
 - Six fixed services, each with a **fixed fee**, duration and **inclusions**.
@@ -103,31 +116,44 @@ The **Paws & Care Pet Clinic Management System** runs the clinic's day online:
 - Staff can view the price list but not edit it.
 
 ### Clients (`/admin/clients`)
-- Search by name or phone; **view** shows the profile + pets + history.
-- **Edit** the contact and address (Admin + Staff).
+- Search by name or phone; **view** opens the record in a popup: correct the
+  name / phone / address, then see the pets, visit history and bills.
 - Guest booking de-duplicates by phone: same phone = same client.
 
 ### Pets (`/admin/pets`)
-- Search / filter by species; **view / edit** (name, species, breed, age,
-  weight, notes). Every pet is linked to its owner (client).
+- Search / filter by species (Dog, Cat, Hamster, Rabbit only).
+- **Pencil** opens an edit popup on the page: name, species, gender, breed,
+  age, weight, **height (cm)** → **Save**. Every pet is linked to its owner.
 
 ### Vets (`/admin/vets`)
-- **Add Vet** (Admin): name, specialty, phone.
-- **Deactivate** → the vet cannot be picked in the consultation dropdown
+- **Add Vet** (Admin) opens the same full popup as the editor: photo, name,
+  specialty, license, phone, email, background and status.
+- **Pencil** (Admin) opens that same popup to edit. Status stays on the
+  activate / deactivate buttons below.
+- Phone is optional, but when filled it must be `09XXXXXXXXX` (11 digits) and
+  not already registered to another vet.
+- **Deactivate** → the vet cannot be picked in the assignable list
   (history stays).
 - **Activate** → the vet is selectable again.
-- For photos and the full profile, use **Settings → Vet Profiles**.
+- The same profile editor is available under **Settings → Vet Profiles**.
 
 ### Settings (`/admin/settings`)
 - **My Profile**: change your name, email or password (username is fixed).
-- **Photo**: pick a PNG / JPG / WEBP image (up to 3 MB) → **Save photo**.
+- **Photo**: pick a PNG / JPG / WEBP image (up to 10 MB) → **Save profile**
+  (the photo saves together with your name and email). Tick **Remove current
+  photo** to clear it.
   It shows on the header bar and next to your name.
 - **Vet Profiles** (Admin): pencil icon → photo, specialty, license, email,
   background, active toggle. **Add Vet** creates a new profile.
 
 ### Invoices (`/admin/invoices`)
 - **Issue Bill** (Admin) or automatically from a consultation.
-- The reference (appointment/consultation) must belong to the chosen client.
+- Pick the **client** first: the **Appointment Number** dropdown lists only
+  that client's visits without a **live** bill (unpaid or paid). A visit whose
+  bill was **cancelled** shows up again and can be billed once more — cancelled
+  bills stay on record as history, but a visit can never hold two live bills.
+- The **amount** is filled from the appointment's fixed service fee and is
+  read-only; the server re-derives it, so a tampered form cannot change it.
 - **Mark paid** → **receipt** with a PAID stamp → **print** icon.
 
 ### Users (`/admin/users`, Admin only)
@@ -142,9 +168,10 @@ The **Paws & Care Pet Clinic Management System** runs the clinic's day online:
 | Action | Admin | Staff |
 |---|:--:|:--:|
 | View every list | ✔ | ✔ |
-| Approve / reject a booking | ✔ | — |
+| Approve a booking (assign the vet) | ✔ | ✔ |
+| Reject a booking | ✔ | — |
 | Add to queue, serve, complete | ✔ | ✔ |
-| Log consultation + prescription | ✔ | ✔ |
+| Log consultation (diagnosis, treatment, notes) | ✔ | ✔ |
 | Edit client / pet records | ✔ | ✔ |
 | Book a walk-in (New Appointment) | ✔ | ✔ |
 | Edit my own profile + photo | ✔ | ✔ |
@@ -167,8 +194,8 @@ The **Paws & Care Pet Clinic Management System** runs the clinic's day online:
 | **Completed** | The service is finished. |
 | **Cancelled / Rejected** | Dropped or not pushed through. |
 | **Queue number** | The patient's turn number for today. |
-| **Consult** | The check-up record. |
-| **Prescription** | The medicine and instructions written by the vet. |
+| **Consult** | The check-up record (diagnosis, treatment, notes). |
+| **Cancelled** (bill) | Kept on record, no longer owed; the visit can be billed again. |
 | **Invoice** | A bill that still has to be paid. |
 | **Receipt** | Proof of payment (PAID). |
 | **Period** | The date range the numbers cover. |
@@ -181,21 +208,36 @@ The **Paws & Care Pet Clinic Management System** runs the clinic's day online:
 1. Landing page → **Book** "Bantay" with a new phone number → confirmation
    reference. *(show the phone format: `09XXXXXXXXX`, 11 digits)*
 2. **Login `Admin` / `123`** → Dashboard: period filter + bell + KPIs.
-3. **Appointments** → ✔ approve the new booking.
-4. **Queue** → Add to Queue (number) → serve.
-5. **Consultations** → Log: service + attending vet + diagnosis → Save
-   *(show the fixed-fee unpaid invoice appearing automatically)*.
-6. **Detail page** → add a prescription.
-7. **Invoices** → mark paid → **receipt** (PAID stamp) → print.
-8. **Vets** → Add Vet modal + deactivate toggle.
-9. **Logout** → **Login `Staff` / `123`** → same pages, but no
-   approve/add/delete (view-only + queue/consult).
+   *(After a reset there are no vets: add one first via **Vets → Add Vet** —
+   approval always assigns a vet.)*
+3. **Appointments** → ✔ approve the new booking: the window opens, choose the
+   attending vet, press **Approve & Assign** (no password).
+4. **Queue** → the approved booking joins by itself (or **Add to Queue**) → serve.
+5. **Consultations** → **done** opens the log with the service and vet locked;
+   fill diagnosis, treatment and notes → Save *(all required; the fixed-fee
+   unpaid invoice appears and the saved record opens in a popup)*.
+6. Close the popup, then press the **eye** icon on the row to reopen it — the
+   read-only popup. (No prescription step any more.)
+7. **Invoices** → mark paid → **receipt** (PAID stamp) → print. *(Cancel a
+   bill, then Issue Bill again: the visit is offered once more.)*
+8. **Vets** → Add Vet modal (full profile, same fields as edit) + pencil edit
+   popup (photo, license, contact) + deactivate toggle. **Pets** → pencil edit
+   popup (includes height). **Clients** → eye opens the record popup.
+9. **Logout** → **Login `Staff` / `123`** → same pages, can approve (assign vet)
+   and work the queue/consult, but no reject/add/delete (Admin-only actions).
+
+Between demos, `python script/reset_records.py` clears every client, pet, vet,
+visit, ticket, bill and inventory row (types `DELETE` to confirm) and restarts
+their numbering at 1. Only the logins and the fixed services stay.
 
 ---
 
 ## 8. Common mistakes to avoid
 
-- **Phone number:** must be `09XXXXXXXXX` (11 digits). The server rejects anything else.
+- **Phone number:** every phone box wants `09XXXXXXXXX` (11 digits, starts with
+  09). Anything else is rejected, and a client or vet phone cannot be
+  registered twice.
+- **Species:** only Dog, Cat, Hamster and Rabbit are accepted.
 - **Password:** a new account needs 8+ characters. `123` is demo-only.
 - **No `vet` login:** a vet is a directory row. Do not create a `vet` user.
 - **Period filter** affects every list page — if rows seem missing, they may be
@@ -212,8 +254,9 @@ The **Paws & Care Pet Clinic Management System** runs the clinic's day online:
 |---|---|
 | `app.py` | All routes (Flask) — booking, admin, records |
 | `config.py` | DB connection + SECRET_KEY (env-driven) |
-| `database/setup_db.py` | Schema (10 tables) + seed accounts |
+| `database/setup_db.py` | Schema (11 tables) + seed accounts |
 | `database/demo_seed.py` | Demo data for the checking |
+| `script/reset_records.py` | Wipes every record except users + fixed services |
 | `templates/` | HTML (Jinja2): `landing.html`, `admin/*` |
 | `static/css/`, `static/js/` | Design + interactions (hand-rolled, offline) |
 | `templates/admin/guide.html` | This guide, inside the app (`/admin/guide`) |

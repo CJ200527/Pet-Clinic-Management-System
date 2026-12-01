@@ -19,7 +19,7 @@
     <div class="kpi-card"><div class="kpi-main">
       <span class="kpi-badge badge-slate"><svg class="ic" aria-hidden="true"><use href="#i-plus"></use></svg></span>
       <div><div class="kpi-title">Others</div><div class="kpi-value">{{ pkpi.others }}</div></div>
-    </div><div class="kpi-sub">Birds, rabbits + more</div></div>
+    </div><div class="kpi-sub">Hamsters + rabbits</div></div>
   </div>
 
   <div class="action-bar">
@@ -69,15 +69,19 @@
     {% if rows %}
     <div class="table-responsive-sm table-scroll">
     <table class="table table-sm align-middle mb-0">
-      <thead><tr><th>Name</th><th>Species</th><th>Breed</th><th>Age</th><th>Owner</th>
+      <thead><tr><th>Name</th><th>Species</th><th>Breed</th><th>Age</th>
+        <th>Weight</th><th>Height</th><th>Owner</th>
         <th>Actions</th></tr></thead>
       <tbody>{% for p in rows %}
         <tr><td><strong>{{ p.name }}</strong></td><td>{{ p.species }}</td>
             <td>{{ p.breed or '-' }}</td><td>{{ p.age if p.age is not none else '-' }}</td>
+            <td>{{ p.weight ~ ' kg' if p.weight is not none else '-' }}</td>
+            <td>{{ p.height ~ ' cm' if p.height is not none else '-' }}</td>
             <td>{{ p.owner_name }}<br><small class="text-muted">{{ p.phone or '' }}</small></td>
-            <td class="action-cell"><a href="{{ url_for('admin_pet_edit', pet_id=p.id) }}"
-               class="icon-act icon-edit" title="Edit">
-                <svg class="ic" aria-hidden="true"><use href="#i-edit"></use></svg></a></td></tr>
+            <td class="action-cell"><button type="button"
+               class="icon-act icon-edit" title="Edit"
+               onclick="openVetModal('editPet{{ p.id }}');return false;">
+                <svg class="ic" aria-hidden="true"><use href="#i-edit"></use></svg></button></td></tr>
       {% endfor %}</tbody>
     </table>
     </div>
@@ -85,4 +89,71 @@
   </div></div>
 
   {% include "admin/_pager.html" %}
+
+  {% for p in rows %}
+  <!-- Edit pet in place (CPSC shell) -->
+  <div class="vet-overlay" id="editPet{{ p.id }}" aria-hidden="true">
+    <div class="vet-modal-box">
+      <form method="POST" action="{{ url_for('admin_pet_edit', pet_id=p.id) }}"
+            autocomplete="off">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="vet-modal-header"><h3>Edit Pet</h3>
+          <p>{{ p.name }} · owner: {{ p.owner_name }}</p></div>
+        <div class="vet-modal-body">
+          <div class="form-section-card"><h4>Identity</h4>
+            <div class="fx21-field">
+              <input type="text" name="name" class="effect-21" required
+                     value="{{ p.name }}">
+              <span class="focus-border"><i></i></span><label>Name</label></div>
+            <div class="vet-form-grid">
+              <div class="fx21-field">
+                <select name="species" class="effect-21">
+                  {% if p.species not in pet_species_choices %}
+                  <option value="{{ p.species }}" selected>{{ p.species }} (legacy)</option>
+                  {% endif %}
+                  {% for s in pet_species_choices %}
+                  <option value="{{ s }}" {% if s == p.species %}selected{% endif %}>{{ s }}</option>
+                  {% endfor %}
+                </select><span class="focus-border"><i></i></span><label>Species</label></div>
+              <div class="fx21-field">
+                <select name="gender" class="effect-21">
+                  <option value="">--</option>
+                  {% for g in pet_gender_choices %}
+                  <option value="{{ g }}" {% if g == p.gender %}selected{% endif %}>{{ g }}</option>
+                  {% endfor %}
+                </select><span class="focus-border"><i></i></span><label>Gender</label></div>
+            </div>
+            <div class="fx21-field">
+              <input type="text" name="breed" class="effect-21" placeholder=" "
+                     value="{{ p.breed or '' }}">
+              <span class="focus-border"><i></i></span><label>Breed (optional)</label></div>
+          </div>
+          <div class="form-section-card"><h4>Details</h4>
+            <div class="vet-form-grid">
+              <div class="fx21-field">
+                <input type="number" name="age" class="effect-21" min="0" max="50"
+                       placeholder=" " value="{{ p.age if p.age is not none else '' }}">
+                <span class="focus-border"><i></i></span><label>Age (years)</label></div>
+              <div class="fx21-field">
+                <input type="number" name="weight" class="effect-21" min="0"
+                       max="200" step="0.01" placeholder=" "
+                       value="{{ p.weight if p.weight is not none else '' }}">
+                <span class="focus-border"><i></i></span><label>Weight (kg)</label></div>
+              <div class="fx21-field">
+                <input type="number" name="height" class="effect-21" min="0"
+                       max="300" step="0.01" placeholder=" "
+                       value="{{ p.height if p.height is not none else '' }}">
+                <span class="focus-border"><i></i></span><label>Height (cm)</label></div>
+            </div>
+          </div>
+        </div>
+        <div class="vet-modal-footer">
+          <button type="button" class="btn-modal-cancel"
+                  onclick="closeVetModal('editPet{{ p.id }}')">Cancel</button>
+          <button type="submit" class="btn-modal-save">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
 {% endblock %}

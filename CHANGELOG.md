@@ -1,5 +1,166 @@
 # Changelog
 
+## [Unreleased] — consultation/client popups, re-bill after cancel, pet height, phone law (2026-12-01)
+### Added
+- **Pet height.** `pets.height DECIMAL(5,2) NULL` (idempotent upgrade in
+  `setup_db.py`) with a Height (cm) field in the pet edit popup/page and a
+  Height column on `/admin/pets`; validated 1–300 cm server-side.
+- **Consultation detail popup.** The eye icon on `/admin/consultations` opens a
+  read-only `vet-overlay` modal (visit, diagnosis, treatment, notes). The old
+  `/consultations/<id>` detail page and template are gone; the route now
+  redirects to the popup, and saving a consult reopens it automatically.
+- **Client view-record popup.** The eye icon on `/admin/clients` opens a wide
+  modal with the correctable name/phone/address form plus the client's pets,
+  visit history (first 10) and bills (first 10). `client_detail.html` removed;
+  `/clients/<id>` is POST-only.
+- **PH phone law.** Every phone box (landing booking, New Appointment, client
+  edit, vet create/edit) now enforces `09XXXXXXXXX` both in the browser
+  (`type=tel`, pattern, maxlength 11) and server-side (`valid_phone()` /
+  `^09\d{9}$`); invalid input is rejected, never silently stripped.
+- **Unique vet phone.** `vets.phone` gets the `uq_vets_phone` unique index
+  (idempotent migration); duplicates return a friendly flash instead of a 500.
+- **Full-field Add Vet.** `/admin/vets` Add Vet now uses the same complete
+  popup as edit (photo, specialty, license, phone, email, background, status)
+  and posts to `admin_settings_vet_save` with `return_to=vets`.
+- **Contributing docs.** New AGENTS.md rules 18 (Phone law) and 19 (Species
+  law); money law now spells out the live-bill rule.
+
+### Changed
+- **Diagnosis, treatment and notes are all required** in the consultation
+  form (server-side message: "Appointment, diagnosis, treatment and notes are
+  required.").
+- **Invoices: a cancelled bill no longer blocks re-billing.** Issue Bill, the
+  consultation double-bill guard and the unbilled-visit dropdown all use
+  `status <> 'cancelled'`; cancelled invoices stay as audit history and the
+  visit can be billed again.
+- **Prescriptions retired from the UI.** No rx column, rx filter or
+  prescription step anywhere; consultation/report templates, guide and
+  GUIDE.md updated. The `prescriptions` table stays in MySQL only.
+- **Species restricted to Dog, Cat, Hamster, Rabbit** across landing, booking,
+  appointment, pet list and pet edit; legacy values still render as a marked
+  "legacy" option so staff can correct old rows.
+- Consultation reports lose the Rx column; KPI row is now Consults / Pets Seen
+  / Billed. Report and guide copy updated.
+
+### Verified
+- Test client against the live DB: popups render (`viewConsult1`,
+  `viewClient1`), no rx markup left, height + species guard work, blank
+  treatment blocked, client phone `12345`/`0912345678` rejected, vet phone
+  `0912345678` rejected and a duplicate vet phone rejected with no row created,
+  height 999 rejected, invoice #2 issued for appointment 1 and a second issue
+  refused with "already has a live bill".
+
+## [Unreleased] — clean slate for the demo (2026-12-01)
+### Added
+- **`script/reset_records.py`.** Wipes prescriptions → invoices →
+  consultations → queue → appointments → pets → clients → vets → inventory
+  (FK-safe), resets every wiped table's AUTO_INCREMENT to 1, and keeps only
+  `users` and `services`. Prints row counts, requires typing `DELETE` unless
+  `--yes` is passed. Supersedes `database/reset_records.py` (removed), whose
+  scope still kept vets and inventory.
+- `_backups/` (git-ignored) for safety dumps; a `mysqldump` of the database is
+  taken before a wipe.
+
+### Changed
+- Guide (in-app + GUIDE.md) now says to **Add Vet** after a reset before
+  approving a booking, since the vet directory is wiped too.
+
+### Verified
+- Wiped live data: all nine record tables 0 rows, AUTO_INCREMENT back to 1,
+  users (2) and services (6) untouched.
+- Full flow on the emptied DB with the test client: guest booking → client/pet/
+  appointment #1 pending; every page 200; Add Vet → vet #1 active; approve
+  assigns the vet; Queue auto-issued ticket #1; consultation ignored a tampered
+  `vet_id`/`service_id` (stored the appointment's service #1 + vet #1) and
+  issued the ₱500 invoice; mark-paid via the password gate works. Re-ran the
+  reset afterwards: database left pristine, counters at 1.
+
+## [Unreleased] — in-place edit popups, derived issue bills, reset script (2026-11-27)
+### Added
+- **Pets → edit popup.** The pencil on `/admin/pets` opens a per-pet
+  `vet-overlay` modal (name, species, gender, breed, age, weight) and posts to
+  the existing `/pets/<id>/edit` route. Validation errors flash back on the
+  list instead of dumping the user on the old page.
+- **Vets dashboard → edit popup.** Admin gets a pencil per row that opens a
+  modal with the full profile (photo, name, specialty, license, phone, email,
+  background), reusing `admin_settings_vet_save` through `return_to=vets`. The
+  modal has **no status field**, so Active/Inactive keeps the password-gated
+  activate/deactivate buttons; the save route preserves the current status
+  when the field is absent.
+- **`database/reset_records.py`.** Deletes prescriptions → invoices →
+  consultations → queue → appointments → pets → clients (FK-safe), resets their
+  AUTO_INCREMENT, and keeps users, vets, services and inventory. Prints counts,
+  requires typing `DELETE` unless `--yes` is passed.
+
+### Changed
+- **Profile photo saves with the profile.** Settings → My Profile is now one
+  multipart form: choose a photo (or tick *Remove current photo*) and press
+  **Save profile** — name, email, password and photo save together, and the
+  header/settings avatar updates on the next render. The separate
+  `/settings/photo` form/route is gone (it was easy to skip, so the photo
+  never reached the server while the page still said "saved").
+- **Upload cap raised to 10 MB** for both profile avatars and vet photos
+  (magic-byte validation, generated filenames and basename-only deletes stay).
+- **Issue Bill is appointment-driven.** "Appointment #" is now an
+  **Appointment Number** dropdown that populates after choosing a client and
+  lists only that client's **unbilled** approved/completed visits (service in
+  the price list, fee above zero). Choosing one fills the **Amount** from
+  `services.fee`; the field is read-only and the server re-derives the amount.
+  The POST rejects a missing/wrong-client/already-billed appointment, so a
+  paid visit cannot be billed twice.
+- **Consultation never double-bills.** If the appointment already has an
+  invoice (issued manually before the visit was logged), saving the
+  consultation keeps that bill instead of creating a second one.
+
+### Verified
+- `py_compile` clean; test client on the live data: issue bill stored ₱500
+  (posted amount `1` ignored), re-bill and wrong-client posts blocked, missing
+  appointment blocked; consultation kept the existing invoice (1 invoice, 1
+  consult, appointment completed) and still auto-billed ₱600 when none existed;
+  pet edit and vet edit (status preserved at inactive, redirect `/admin/vets`)
+  passed. Reset script on a scratch database: cancel kept rows, `--yes` emptied
+  every visit table, kept users/vets/services, restarted ids at 1; scratch DB
+  dropped. All temp rows removed; :5001 untouched.
+
+## [Unreleased] — locked consultation service/vet, vet-assign approval, emergency-first queue (2026-11-18)
+### Changed
+- **Skip is a waiting-only action.** The queue row shows the skip button only
+  while the ticket is `waiting`; a ticket being served can no longer be
+  skipped. `_set_queue_status` enforces the same rule server-side ("Only a
+  waiting ticket can be skipped.") so a forged POST leaves the ticket
+  untouched. Guide updated.
+- **Consultations are bound to the appointment.** The consultation modal/post
+  no longer accepts a chosen service or vet: the service comes from the
+  appointment's `reason` (`LEFT JOIN services s ON s.name=a.reason`) and the
+  vet from `appointments.vet_id`. The service field renders as a read-only
+  input (name, fixed fee, inclusions) and the vet select is disabled with
+  "Fixed to the vet assigned to this appointment." A posted `service_id` is
+  ignored; a posted `vet_id` is only used for legacy appointments that have
+  none. The invoice amount still comes from `services.fee`.
+- **Approve now assigns the vet in a popup.** `pending` rows on Appointments
+  show an "Approve & Assign" modal (same `vet-overlay` shell as New
+  Appointment) with the booking summary and a required Attending Vet select.
+  The server rejects an approval without a valid active vet.
+- **Approval no longer asks for the admin password**; both Admin and Staff can
+  approve. Reject stays admin-only with the own-password gate.
+- **Queue prioritises Emergency.** Queue list, Now Serving and Up Next order by
+  `(appointments.reason='Emergency') DESC` before queue number (same in the
+  dashboard's queue widgets). Emergency rows carry an "Emergency — priority"
+  badge and the Up Next chip appends "· Emergency".
+- **"TBD" is now "Unassigned"** in appointments, queue, client detail, the
+  dashboard recent table and the reports ledgers.
+
+### Verified
+- `py_compile` clean. Test client on the live data: forged `service_id` on a
+  General Checkup appointment stored Checkup and billed ₱500; appointment vet
+  kept despite posted values; Admin and Staff approval returned 302 with
+  `status='approved'` and the chosen vet (no password); staff reject left the
+  booking approved; emergency ticket sorted above an older routine ticket.
+  Browser :5002: approval modal renders with vet select required and no
+  password field, consultation modal shows a read-only service with vet
+  disabled, queue lists emergency first and Up Next shows the badge. Temp DB
+  rows removed, temp server stopped, :5001 untouched.
+
 ## [Unreleased] — landing service details comparison dock (2026-11-18)
 ### Added
 - **Clickable "What we offer" cards** on the landing page. The six cards are

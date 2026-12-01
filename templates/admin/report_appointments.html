@@ -84,7 +84,7 @@
     <tbody>{% for a in rows %}
       <tr><td>{{ a.id }}</td><td>{{ a.appointment_date|pretty_when(a.appointment_time) }}</td>
           <td>{{ a.pet_name }} / {{ a.owner_name }}</td><td>{{ a.phone }}</td>
-          <td>{{ a.vet_name or 'TBD' }}</td><td>{{ a.reason }}</td>
+          <td>{{ a.vet_name or 'Unassigned' }}</td><td>{{ a.reason }}</td>
           <td>{{ 'Walk-in' if a.source == 'walkin' else 'Online' }}</td>
           <td><span class="badge badge-{{ a.status }}">{{ a.status }}</span></td></tr>
     {% endfor %}</tbody>

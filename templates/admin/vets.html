@@ -93,6 +93,9 @@
             <td><span class="badge bg-info text-dark">{{ v.consults }}</span></td>
             <td class="action-cell">
               {% if session.role == 'admin' %}
+              <button type="button" class="icon-act icon-edit" title="Edit vet profile"
+                      onclick="openVetModal('editVet{{ v.id }}');return false;">
+                <svg class="ic" aria-hidden="true"><use href="#i-edit"></use></svg></button>
               {% if v.is_active %}
               <form method="POST" action="{{ url_for('admin_vet_status', vet_id=v.id) }}"
                     class="d-inline needs-confirm"
@@ -127,24 +130,53 @@
   {% include "admin/_pager.html" %}
 
   {% if session.role == 'admin' %}
-  <!-- Add modal (CPSC shell) -->
+  <!-- Add modal (CPSC shell) — same full profile as the edit/settings editor -->
   <div class="vet-overlay" id="addVetModal" aria-hidden="true">
     <div class="vet-modal-box">
-      <form method="POST" action="{{ url_for('admin_vets') }}" autocomplete="off">
+      <form method="POST" action="{{ url_for('admin_settings_vet_save') }}"
+            enctype="multipart/form-data" autocomplete="off">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="return_to" value="vets">
         <div class="vet-modal-header"><h3>Add Vet</h3>
-          <p>New vets enter <strong>active</strong> and assignable at once.</p></div>
+          <p>Creates the full directory profile, assignable at once.</p></div>
         <div class="vet-modal-body">
+          <div class="form-section-card"><h4>Photo</h4>
+            <div class="fx21-field">
+              <input type="file" name="photo" class="form-control form-control-sm"
+                     accept="image/png,image/jpeg,image/webp">
+              <p class="photo-hint">PNG, JPG or WEBP · up to 10 MB. You can add this later.</p>
+            </div>
+          </div>
           <div class="form-section-card"><h4>Identity</h4>
             <div class="fx21-field">
               <input type="text" name="full_name" class="effect-21" required>
-              <span class="focus-border"><i></i></span><label>Full Name</label></div>
+              <span class="focus-border"><i></i></span><label>Full name</label></div>
+            <div class="vet-form-grid">
+              <div class="fx21-field">
+                <input type="text" name="specialty" class="effect-21" placeholder=" ">
+                <span class="focus-border"><i></i></span><label>Specialty (optional)</label></div>
+              <div class="fx21-field">
+                <input type="text" name="license_no" class="effect-21" placeholder=" ">
+                <span class="focus-border"><i></i></span><label>License no. (optional)</label></div>
+            </div>
+            <div class="vet-form-grid">
+              <div class="fx21-field">
+                <input type="tel" name="phone" class="effect-21" placeholder=" "
+                       pattern="09[0-9]{9}" maxlength="11" inputmode="numeric"
+                       title="11 digits, starts with 09" autocomplete="off">
+                <span class="focus-border"><i></i></span><label>Phone (09XXXXXXXXX)</label></div>
+              <div class="fx21-field">
+                <input type="email" name="email" class="effect-21" placeholder=" ">
+                <span class="focus-border"><i></i></span><label>Email (optional)</label></div>
+            </div>
             <div class="fx21-field">
-              <input type="text" name="specialty" class="effect-21" placeholder=" ">
-              <span class="focus-border"><i></i></span><label>Specialty (optional)</label></div>
+              <textarea name="bio" class="effect-21" rows="2" placeholder=" "></textarea>
+              <span class="focus-border"><i></i></span><label>Short background (optional)</label></div>
             <div class="fx21-field">
-              <input type="text" name="phone" class="effect-21" placeholder=" " autocomplete="off">
-              <span class="focus-border"><i></i></span><label>Phone (optional)</label></div>
+              <select name="is_active" class="effect-21">
+                <option value="1" selected>Active — can be assigned</option>
+                <option value="0">Inactive — not assignable</option>
+              </select><label>Status</label></div>
           </div>
         </div>
         <div class="vet-modal-footer">
@@ -154,5 +186,81 @@
       </form>
     </div>
   </div>
+
+  {% for v in rows %}
+  <!-- Edit vet profile in place (CPSC shell) -->
+  <div class="vet-overlay" id="editVet{{ v.id }}" aria-hidden="true">
+    <div class="vet-modal-box">
+      <form method="POST" action="{{ url_for('admin_settings_vet_save') }}"
+            enctype="multipart/form-data" autocomplete="off">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="vet_id" value="{{ v.id }}">
+        <input type="hidden" name="return_to" value="vets">
+        <div class="vet-modal-header"><h3>Edit Vet</h3>
+          <p>Update Dr. {{ v.full_name }}’s details. Status stays on the
+             activate / deactivate buttons.</p></div>
+        <div class="vet-modal-body">
+          <div class="form-section-card"><h4>Photo</h4>
+            <div class="vet-photo-edit">
+              <div class="vet-thumb">
+                {% if v.photo %}
+                <img src="{{ vet_photo_url(v.photo) }}" alt="Dr. {{ v.full_name }}">
+                {% else %}
+                {{ (v.full_name or '?')[:1] }}
+                {% endif %}
+              </div>
+              <div class="flex-grow-1">
+                <input type="file" name="photo" class="form-control form-control-sm"
+                       accept="image/png,image/jpeg,image/webp">
+                <p class="photo-hint">PNG, JPG or WEBP · up to 10 MB. Leave empty to keep the current photo.</p>
+              </div>
+            </div>
+            {% if v.photo %}
+            <label class="vet-remove-photo">
+              <input type="checkbox" name="remove_photo" value="1"> Remove the current photo</label>
+            {% endif %}
+          </div>
+          <div class="form-section-card"><h4>Identity</h4>
+            <div class="fx21-field">
+              <input type="text" name="full_name" class="effect-21" required
+                     value="{{ v.full_name }}">
+              <span class="focus-border"><i></i></span><label>Full name</label></div>
+            <div class="vet-form-grid">
+              <div class="fx21-field">
+                <input type="text" name="specialty" class="effect-21" placeholder=" "
+                       value="{{ v.specialty or '' }}">
+                <span class="focus-border"><i></i></span><label>Specialty (optional)</label></div>
+              <div class="fx21-field">
+                <input type="text" name="license_no" class="effect-21" placeholder=" "
+                       value="{{ v.license_no or '' }}">
+                <span class="focus-border"><i></i></span><label>License no. (optional)</label></div>
+            </div>
+            <div class="vet-form-grid">
+              <div class="fx21-field">
+                <input type="tel" name="phone" class="effect-21" placeholder=" "
+                       pattern="09[0-9]{9}" maxlength="11" inputmode="numeric"
+                       title="11 digits, starts with 09"
+                       value="{{ v.phone or '' }}">
+                <span class="focus-border"><i></i></span><label>Phone (09XXXXXXXXX)</label></div>
+              <div class="fx21-field">
+                <input type="email" name="email" class="effect-21" placeholder=" "
+                       value="{{ v.email or '' }}">
+                <span class="focus-border"><i></i></span><label>Email (optional)</label></div>
+            </div>
+            <div class="fx21-field">
+              <textarea name="bio" class="effect-21" rows="2"
+                        placeholder=" ">{{ v.bio or '' }}</textarea>
+              <span class="focus-border"><i></i></span><label>Short background (optional)</label></div>
+          </div>
+        </div>
+        <div class="vet-modal-footer">
+          <button type="button" class="btn-modal-cancel"
+                  onclick="closeVetModal('editVet{{ v.id }}')">Cancel</button>
+          <button type="submit" class="btn-modal-save">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
   {% endif %}
 {% endblock %}

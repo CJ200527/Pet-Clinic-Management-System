@@ -97,23 +97,17 @@
       <tbody>{% for a in rows %}
         <tr><td>{{ a.id }}</td><td>{{ a.appointment_date|pretty_when(a.appointment_time) }}</td>
             <td>{{ a.pet_name }} / {{ a.owner_name }}{% if a.phone %}<br><small class="text-muted">{{ a.phone }}</small>{% endif %}</td>
-            <td>{{ a.vet_name or 'TBD' }}</td><td>{{ a.reason }}</td>
+            <td>{{ a.vet_name or 'Unassigned' }}</td><td>{{ a.reason }}</td>
             <td><span class="badge badge-{{ a.status }}">{{ a.status }}</span></td>
             <td class="action-cell">
               <button class="icon-act icon-view" title="View booking"
                       onclick="openVetModal('viewAppt{{ a.id }}');return false;">
                 <svg class="ic" aria-hidden="true"><use href="#i-view"></use></svg></button>
-              {% if session.role == 'admin' and a.status == 'pending' %}
-              <form method="POST" action="{{ url_for('admin_appointment_status', appt_id=a.id) }}"
-                    class="d-inline needs-confirm"
-                    data-confirm-title="Approve booking"
-                    data-confirm-msg="Approve booking #{{ a.id }} for {{ a.pet_name }}?"
-                    data-confirm-password="required">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                <input type="hidden" name="status" value="approved">
-                <button class="icon-act icon-approve" title="Approve">
-                  <svg class="ic" aria-hidden="true"><use href="#k-check"></use></svg></button>
-              </form>
+              {% if a.status == 'pending' %}
+              <button class="icon-act icon-approve" title="Approve and assign vet"
+                      onclick="openVetModal('approveAppt{{ a.id }}');return false;">
+                <svg class="ic" aria-hidden="true"><use href="#k-check"></use></svg></button>
+              {% if session.role == 'admin' %}
               <form method="POST" action="{{ url_for('admin_appointment_status', appt_id=a.id) }}"
                     class="d-inline needs-confirm"
                     data-confirm-title="Reject booking"
@@ -124,6 +118,7 @@
                 <button class="icon-act icon-reject" title="Reject">
                   <svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
               </form>
+              {% endif %}
               {% endif %}
             </td></tr>
       {% endfor %}</tbody>
@@ -145,7 +140,7 @@
         <table class="view-rows">
           <tr><th>Pet</th><td>{{ a.pet_name }}</td></tr>
           <tr><th>Owner</th><td>{{ a.owner_name }}{% if a.phone %} ({{ a.phone }}){% endif %}</td></tr>
-          <tr><th>Vet</th><td>{{ a.vet_name or 'To be assigned' }}</td></tr>
+          <tr><th>Vet</th><td>{{ a.vet_name or 'Unassigned' }}</td></tr>
           <tr><th>Service</th><td>{{ a.reason }}</td></tr>
         </table>
       </div>
@@ -154,6 +149,46 @@
       </div>
     </div>
   </div>
+
+  {% if a.status == 'pending' %}
+  <!-- Approval requires choosing the attending vet -->
+  <div class="vet-overlay" id="approveAppt{{ a.id }}" aria-hidden="true">
+    <div class="vet-modal-box">
+      <form method="POST" action="{{ url_for('admin_appointment_status', appt_id=a.id) }}"
+            autocomplete="off">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="status" value="approved">
+        <div class="vet-modal-header"><h3>Approve Booking #{{ a.id }}</h3>
+          <p>Assign the vet who will attend, then approve.</p></div>
+        <div class="vet-modal-body">
+          <div class="form-section-card"><h4>Booking</h4>
+            <table class="view-rows">
+              <tr><th>Pet</th><td>{{ a.pet_name }}</td></tr>
+              <tr><th>Owner</th><td>{{ a.owner_name }}{% if a.phone %} ({{ a.phone }}){% endif %}</td></tr>
+              <tr><th>When</th><td>{{ a.appointment_date|pretty_when(a.appointment_time) }}</td></tr>
+              <tr><th>Service</th><td>{{ a.reason }}</td></tr>
+            </table>
+          </div>
+          <div class="form-section-card"><h4>Attending Vet</h4>
+            <div class="fx21-field">
+              <select name="vet_id" class="effect-21" required>
+                <option value="">— choose a vet —</option>
+                {% for v in vets %}
+                <option value="{{ v.id }}" {% if a.vet_id == v.id %}selected{% endif %}>Dr. {{ v.full_name }}</option>
+                {% endfor %}
+              </select>
+              <span class="focus-border"><i></i></span><label>Attending Vet</label></div>
+            <small class="text-muted">Same-day bookings join the queue automatically once their scheduled time arrives.</small>
+          </div>
+        </div>
+        <div class="vet-modal-footer">
+          <button type="button" class="btn-modal-cancel" onclick="closeVetModal('approveAppt{{ a.id }}')">Cancel</button>
+          <button type="submit" class="btn-modal-save">Approve &amp; Assign</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
   {% endfor %}
 
   <!-- New appointment (staff books walk-in / phone clients) -->
@@ -183,8 +218,9 @@
                 <input type="text" name="owner_name" class="effect-21" placeholder=" ">
                 <label>Owner full name</label></div>
               <div class="fx21-field">
-                <input type="text" name="phone" class="effect-21" placeholder=" "
-                       inputmode="numeric" maxlength="11">
+                <input type="tel" name="phone" class="effect-21" placeholder=" "
+                       pattern="09[0-9]{9}" inputmode="numeric" maxlength="11"
+                       title="11 digits, starts with 09">
                 <label>Phone (09XXXXXXXXX)</label></div>
             </div>
           </div>

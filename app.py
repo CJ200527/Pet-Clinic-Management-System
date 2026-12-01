@@ -1,6 +1,7 @@
 """app.py - Pet Clinic Management System (Flask + MySQL via XAMPP)."""
 import math
 import os
+import re
 import secrets
 import time
 from contextlib import contextmanager
@@ -208,7 +209,7 @@ def dashboard_for(role):
 
 # ---------------- Uploaded photos (avatars + vet portraits) ----------------
 
-UPLOAD_MAX_BYTES = 3 * 1024 * 1024  # 3 MB per image
+UPLOAD_MAX_BYTES = 10 * 1024 * 1024  # 10 MB per image
 UPLOAD_EXTS = ("png", "jpg", "jpeg", "webp")
 
 
@@ -239,7 +240,7 @@ def _store_image(file_storage, kind, prefix):
     if not blob:
         return None, "That file is empty."
     if len(blob) > UPLOAD_MAX_BYTES:
-        return None, "Image is too large. Please keep it under 3 MB."
+        return None, "Image is too large. Please keep it under 10 MB."
     ext = _image_ext(blob)
     if not ext or ext_in not in UPLOAD_EXTS:
         return None, "Use a PNG, JPG or WEBP image."
@@ -421,6 +422,12 @@ def pretty_when(value, time_value=None):
 PH_MOBILE_HINT = ("Philippine mobile numbers must start with '09' and be exactly"
                   " 11 digits (e.g. 09123456789).")
 
+PH_PHONE_RE = re.compile(r"^09\d{9}$")
+
+
+def valid_phone(value):
+    return bool(PH_PHONE_RE.fullmatch((value or "").strip()))
+
 
 @app.route("/")
 def index():
@@ -549,7 +556,7 @@ GUEST_SERVICES = ["General Checkup", "Vaccination", "Grooming",
 @app.route("/book-guest", methods=["POST"])
 def book_guest():
     name = request.form.get("guest_name", "").strip()
-    phone = "".join(c for c in request.form.get("phone", "") if c.isdigit())
+    phone = request.form.get("phone", "").strip()
     pet_name = request.form.get("pet_name", "").strip()
     species = request.form.get("species", "").strip()
     service = request.form.get("service", "").strip()
@@ -564,7 +571,7 @@ def book_guest():
         errors.append("Your name is required.")
     if not phone:
         errors.append("Phone number is required.")
-    elif not phone.startswith("09") or len(phone) != 11:
+    elif not valid_phone(phone):
         errors.append("Invalid phone number: " + PH_MOBILE_HINT)
     if not pet_name:
         errors.append("Pet name is required.")
@@ -632,7 +639,7 @@ def book_guest():
 
 # ---------------- Client ----------------
 
-SPECIES_CHOICES = ["Dog", "Cat", "Bird", "Rabbit", "Hamster", "Reptile", "Other"]
+SPECIES_CHOICES = ["Dog", "Cat", "Hamster", "Rabbit"]
 GENDER_CHOICES = ["Male", "Female"]
 
 
@@ -763,20 +770,27 @@ def admin_dashboard():
                         "labels": [r["reason"] or "Unspecified" for r in top_rows],
                         "values": [r["c"] for r in top_rows]},
                 }
-                # Now-serving strip (same source as the queue board).
+                # Now-serving strip (same source and emergency priority as
+                # the queue board).
                 cur.execute(
-                    "SELECT q.queue_number, p.name AS pet_name, o.full_name AS owner_name"
+                    "SELECT q.queue_number, p.name AS pet_name,"
+                    " o.full_name AS owner_name, a.reason AS service"
                     " FROM clinic_queue q JOIN pets p ON p.id=q.pet_id"
                     " JOIN clients o ON o.id=q.client_id"
+                    " LEFT JOIN appointments a ON a.id=q.appointment_id"
                     " WHERE q.queue_date=CURDATE() AND q.status='serving'"
-                    " ORDER BY q.queue_number ASC LIMIT 1"
+                    " ORDER BY (a.reason='Emergency') DESC,"
+                    " q.queue_number ASC LIMIT 1"
                 )
                 now_serving = cur.fetchone()
                 cur.execute(
-                    "SELECT q.queue_number, p.name AS pet_name"
+                    "SELECT q.queue_number, p.name AS pet_name,"
+                    " a.reason AS service"
                     " FROM clinic_queue q JOIN pets p ON p.id=q.pet_id"
+                    " LEFT JOIN appointments a ON a.id=q.appointment_id"
                     " WHERE q.queue_date=CURDATE() AND q.status='waiting'"
-                    " ORDER BY q.queue_number ASC LIMIT 2"
+                    " ORDER BY (a.reason='Emergency') DESC,"
+                    " q.queue_number ASC LIMIT 2"
                 )
                 up_next = cur.fetchall()
                 # Period-driven activity: appointments created in the period.
@@ -858,7 +872,7 @@ def admin_appointments():
                 pg = paginated(
                     cur, "SELECT COUNT(*) AS c" + base + where, params,
                     "SELECT a.id, a.appointment_date, a.appointment_time,"
-                    " a.reason, a.status, p.name AS pet_name,"
+                    " a.reason, a.status, a.vet_id, p.name AS pet_name,"
                     " o.full_name AS owner_name, o.phone, v.full_name AS vet_name"
                     + base + where +
                     " ORDER BY a.appointment_date DESC, a.appointment_time DESC")
@@ -891,7 +905,7 @@ def admin_appointment_new():
     """Staff-entered booking: used for walk-in clients and phone bookings."""
     client_raw = request.form.get("client_id", "").strip()
     owner_name = request.form.get("owner_name", "").strip()
-    phone = "".join(c for c in request.form.get("phone", "") if c.isdigit())
+    phone = request.form.get("phone", "").strip()
     pet_raw = request.form.get("pet_id", "").strip()
     pet_name = request.form.get("pet_name", "").strip()
     species = request.form.get("species", "Dog")
@@ -903,7 +917,7 @@ def admin_appointment_new():
     queue_now = request.form.get("add_to_queue") == "1"
 
     if species not in SPECIES_CHOICES:
-        species = "Other"
+        species = "Dog"
     valid_services = [s["name"] for s in list_services(active_only=True)]
     if not valid_services:
         valid_services = GUEST_SERVICES
@@ -926,7 +940,7 @@ def admin_appointment_new():
             errors.append("Owner name is required.")
         if not phone:
             errors.append("Owner phone number is required.")
-        elif not phone.startswith("09") or len(phone) != 11:
+        elif not valid_phone(phone):
             errors.append("Invalid phone number: " + PH_MOBILE_HINT)
     if not pet_raw.isdigit() and not pet_name:
         errors.append("Pet name is required.")
@@ -944,7 +958,7 @@ def admin_appointment_new():
                 client = cur.fetchone()
                 if not client:
                     errors.append("That client no longer exists.")
-            elif phone and phone.startswith("09") and len(phone) == 11:
+            elif phone:
                 cur.execute("SELECT id, full_name FROM clients WHERE phone=%s"
                             " LIMIT 1", (phone,))
                 client = cur.fetchone()
@@ -1009,61 +1023,93 @@ def admin_appointment_new():
 
 
 @app.route("/admin/appointments/<int:appt_id>/status", methods=["POST"])
-@role_required("admin")
+@role_required("admin", "staff")
 def admin_appointment_status(appt_id):
-    if not verify_admin_password():
-        flash("Wrong admin password — the booking was not changed.", "danger")
-        ref = request.referrer or ""
-        if "/admin/appointments" in ref and "/status" not in ref:
-            return redirect(ref)
-        return redirect(url_for("admin_appointments"))
     new_status = request.form.get("status", "").strip()
+    ref = request.referrer or ""
+    back = ref if "/admin/appointments" in ref and "/status" not in ref \
+        else url_for("admin_dashboard")
     if new_status not in ("pending", "approved", "completed", "cancelled"):
         flash("Invalid status.", "danger")
-    else:
+        return redirect(back)
+
+    if new_status == "approved":
+        # Approving a booking always assigns the attending vet. Front-desk
+        # staff can do this, so there is no admin-password gate on approval.
+        try:
+            vet_id = int(request.form.get("vet_id", 0))
+        except ValueError:
+            vet_id = 0
+        if vet_id <= 0:
+            flash("Choose the attending vet before approving.", "danger")
+            return redirect(back)
         conn = db()
         if conn is None:
             flash("Database connection failed.", "danger")
-        else:
-            try:
-                with conn.cursor() as cur:
-                    cur.execute("SELECT id FROM appointments WHERE id=%s LIMIT 1",
-                                (appt_id,))
-                    if not cur.fetchone():
-                        flash(f"Appointment #{appt_id} not found.", "danger")
-                    else:
+            return redirect(back)
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, full_name FROM vets"
+                            " WHERE id=%s AND is_active=1 LIMIT 1", (vet_id,))
+                vet = cur.fetchone()
+                cur.execute("SELECT id FROM appointments WHERE id=%s LIMIT 1",
+                            (appt_id,))
+                if not cur.fetchone():
+                    flash(f"Appointment #{appt_id} not found.", "danger")
+                elif not vet:
+                    flash("Choose an active vet before approving.", "danger")
+                else:
+                    with tx(conn):
                         cur.execute(
-                            "UPDATE appointments SET status=%s WHERE id=%s",
-                            (new_status, appt_id),
-                        )
-                        if new_status == "approved":
-                            # Same-day slots join the line as soon as their time
-                            # arrives; afternoon/future slots wait for that time.
-                            _auto_queue_due(conn, cur)
-                            cur.execute(
-                                "SELECT queue_number FROM clinic_queue"
+                            "UPDATE appointments SET status='approved', vet_id=%s"
+                            " WHERE id=%s", (vet_id, appt_id))
+                    flash(f"Appointment #{appt_id} approved — Dr."
+                          f" {vet['full_name']} assigned.", "success")
+                    # Same-day slots join the line as soon as their time
+                    # arrives; afternoon/future slots wait for that time.
+                    _auto_queue_due(conn, cur)
+                    cur.execute("SELECT queue_number FROM clinic_queue"
                                 " WHERE appointment_id=%s LIMIT 1", (appt_id,))
-                            ticket = cur.fetchone()
-                            if ticket:
-                                flash(f"Appointment #{appt_id} approved and added"
-                                      f" to queue as #{ticket['queue_number']}.",
-                                      "success")
-                            else:
-                                flash(f"Appointment #{appt_id} approved — it will"
-                                      " join the queue automatically when its"
-                                      " scheduled time arrives.", "success")
-                        else:
-                            flash(f"Appointment #{appt_id} → {new_status}.",
-                                  "success")
-            except pymysql.MySQLError as e:
-                print(f"Status update failed: {e}")
-                flash("Could not update status.", "danger")
-            finally:
-                conn.close()
-    ref = request.referrer or ""
-    if "/admin/appointments" in ref and "/status" not in ref:
-        return redirect(ref)
-    return redirect(url_for("admin_dashboard"))
+                    ticket = cur.fetchone()
+                    if ticket:
+                        flash(f"Added to today's queue as"
+                              f" #{ticket['queue_number']}.", "success")
+        except pymysql.MySQLError as e:
+            print(f"Approval failed: {e}")
+            flash("Could not approve the booking.", "danger")
+        finally:
+            conn.close()
+        return redirect(back)
+
+    # Rejecting/other transitions stay admin-only + own-password.
+    if session.get("role") != "admin":
+        flash("Only an admin can change a booking this way.", "danger")
+        return redirect(back)
+    if not verify_admin_password():
+        flash("Wrong admin password — the booking was not changed.", "danger")
+        return redirect(back)
+    conn = db()
+    if conn is None:
+        flash("Database connection failed.", "danger")
+    else:
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM appointments WHERE id=%s LIMIT 1",
+                            (appt_id,))
+                if not cur.fetchone():
+                    flash(f"Appointment #{appt_id} not found.", "danger")
+                else:
+                    cur.execute(
+                        "UPDATE appointments SET status=%s WHERE id=%s",
+                        (new_status, appt_id),
+                    )
+                    flash(f"Appointment #{appt_id} → {new_status}.", "success")
+        except pymysql.MySQLError as e:
+            print(f"Status update failed: {e}")
+            flash("Could not update status.", "danger")
+        finally:
+            conn.close()
+    return redirect(back)
 
 
 # ---------------- Queue (admin manages, vet serves) ----------------
@@ -1188,33 +1234,41 @@ def admin_queue():
             where, params = _queue_filters(period, q, qstatus)
             base = (" FROM clinic_queue q JOIN pets p ON p.id=q.pet_id"
                     " JOIN clients o ON o.id=q.client_id"
-                    " LEFT JOIN vets v ON v.id=q.vet_id")
+                    " LEFT JOIN vets v ON v.id=q.vet_id"
+                    " LEFT JOIN appointments a ON a.id=q.appointment_id")
             pg = paginated(
                 cur, "SELECT COUNT(*) AS c" + base + where, params,
                 "SELECT q.id, q.queue_number, q.status, q.appointment_id,"
                 " q.queue_date, p.name AS pet_name, o.full_name AS owner_name,"
-                " v.full_name AS vet_name" + base + where +
-                " ORDER BY q.queue_date DESC, q.queue_number ASC")
+                " a.reason AS service, v.full_name AS vet_name" + base + where +
+                " ORDER BY q.queue_date DESC, (a.reason='Emergency') DESC,"
+                " q.queue_number ASC")
             queue = pg["rows"]
             for key in ("waiting", "serving", "done", "skipped"):
                 cur.execute("SELECT COUNT(*) AS c FROM clinic_queue"
                             f" WHERE status=%s AND {period_cond('queue_date', period)}",
                             (key,))
                 qkpi[key] = cur.fetchone()["c"]
-            # Now-serving strip: first serving ticket today + next 2 waiting.
+            # Now-serving strip: first serving ticket today + next 2 waiting,
+            # emergency services ahead of routine visits.
             cur.execute(
-                "SELECT q.queue_number, p.name AS pet_name, o.full_name AS owner_name"
+                "SELECT q.queue_number, p.name AS pet_name,"
+                " o.full_name AS owner_name, a.reason AS service"
                 " FROM clinic_queue q JOIN pets p ON p.id=q.pet_id"
                 " JOIN clients o ON o.id=q.client_id"
+                " LEFT JOIN appointments a ON a.id=q.appointment_id"
                 " WHERE q.queue_date=CURDATE() AND q.status='serving'"
-                " ORDER BY q.queue_number ASC LIMIT 1"
+                " ORDER BY (a.reason='Emergency') DESC,"
+                " q.queue_number ASC LIMIT 1"
             )
             now_serving = cur.fetchone()
             cur.execute(
-                "SELECT q.queue_number, p.name AS pet_name"
+                "SELECT q.queue_number, p.name AS pet_name, a.reason AS service"
                 " FROM clinic_queue q JOIN pets p ON p.id=q.pet_id"
+                " LEFT JOIN appointments a ON a.id=q.appointment_id"
                 " WHERE q.queue_date=CURDATE() AND q.status='waiting'"
-                " ORDER BY q.queue_number ASC LIMIT 2"
+                " ORDER BY (a.reason='Emergency') DESC,"
+                " q.queue_number ASC LIMIT 2"
             )
             up_next = cur.fetchall()
             cur.execute(
@@ -1291,11 +1345,14 @@ def _set_queue_status(qid, redirect_endpoint):
         else:
             try:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT id, appointment_id FROM clinic_queue"
+                    cur.execute("SELECT id, appointment_id, status FROM clinic_queue"
                                 " WHERE id=%s LIMIT 1", (qid,))
                     ticket = cur.fetchone()
                     if not ticket:
                         flash(f"Queue entry #{qid} not found.", "danger")
+                    elif new_status == "skipped" and ticket["status"] != "waiting":
+                        # Skipping is only for patients who have not been called yet.
+                        flash("Only a waiting ticket can be skipped.", "danger")
                     else:
                         cur.execute("UPDATE clinic_queue SET status=%s WHERE id=%s",
                                     (new_status, qid))
@@ -1325,15 +1382,11 @@ def admin_consultations():
     if period not in PERIODS:
         period = "All Time"
     q = request.args.get("q", "").strip()
-    rx = request.args.get("rx", "all").strip()
-    if rx not in ("all", "yes", "no"):
-        rx = "all"
     rows = []
     pg = None
     eligible = []
     active_vets = []
-    services = []
-    ckpi = {"total": 0, "period": 0, "withrx": 0}
+    ckpi = {"total": 0, "period": 0}
     conn = db()
     if conn is None:
         flash("Database connection failed.", "danger")
@@ -1345,36 +1398,35 @@ def admin_consultations():
                 cur.execute("SELECT COUNT(*) AS c FROM consultations"
                             f" WHERE {period_cond('consultation_date', period)}")
                 ckpi["period"] = cur.fetchone()["c"]
-                cur.execute("SELECT COUNT(DISTINCT consultation_id) AS c"
-                            " FROM prescriptions_treatments")
-                ckpi["withrx"] = cur.fetchone()["c"]
                 base = (" FROM consultations c JOIN pets p ON p.id=c.pet_id"
+                        " JOIN clients o ON o.id=p.client_id"
                         " JOIN vets u ON u.id=c.vet_id"
                         " LEFT JOIN services s ON s.id=c.service_id")
                 where = f" WHERE {period_cond('c.consultation_date', period)}"
                 params = []
-                if rx == "yes":
-                    where += (" AND EXISTS (SELECT 1 FROM prescriptions_treatments r"
-                              " WHERE r.consultation_id=c.id)")
-                elif rx == "no":
-                    where += (" AND NOT EXISTS (SELECT 1 FROM prescriptions_treatments r"
-                              " WHERE r.consultation_id=c.id)")
                 if q:
                     like = f"%{q}%"
                     where += " AND (c.diagnosis LIKE %s OR p.name LIKE %s)"
                     params.extend([like, like])
                 pg = paginated(
                     cur, "SELECT COUNT(*) AS c" + base + where, params,
-                    "SELECT c.id, c.diagnosis, c.consultation_date,"
-                    " p.name AS pet_name, u.full_name AS vet_name,"
-                    " s.name AS service_name" + base + where +
+                    "SELECT c.id, c.diagnosis, c.treatment, c.notes,"
+                    " c.appointment_id, c.consultation_date,"
+                    " p.name AS pet_name, o.full_name AS owner_name,"
+                    " u.full_name AS vet_name, s.name AS service_name,"
+                    " s.fee AS service_fee" + base + where +
                     " ORDER BY c.consultation_date DESC")
                 rows = pg["rows"]
                 cur.execute(
                     "SELECT a.id, a.appointment_date, a.reason, a.vet_id,"
+                    " v.full_name AS vet_name,"
+                    " s.id AS service_id, s.name AS service_name,"
+                    " s.fee AS service_fee, s.inclusions AS service_inclusions,"
                     " p.name AS pet_name, o.full_name AS owner_name"
                     " FROM appointments a JOIN pets p ON p.id=a.pet_id"
                     " JOIN clients o ON o.id=a.client_id"
+                    " LEFT JOIN vets v ON v.id=a.vet_id"
+                    " LEFT JOIN services s ON s.name=a.reason"
                     " WHERE a.status='approved'"
                     " ORDER BY a.appointment_date DESC, a.id DESC LIMIT 50"
                 )
@@ -1384,20 +1436,17 @@ def admin_consultations():
                     " ORDER BY full_name ASC"
                 )
                 active_vets = cur.fetchall()
-                cur.execute(
-                    "SELECT id, name, fee, duration, inclusions FROM services"
-                    " WHERE is_active=1 ORDER BY sort_order ASC, name ASC"
-                )
-                services = cur.fetchall()
         except pymysql.MySQLError as e:
             print(f"Consult list failed: {e}")
         finally:
             conn.close()
     log_raw = request.args.get("log", "").strip()
     log_appt = int(log_raw) if log_raw.isdigit() else None
+    view_raw = request.args.get("view", "").strip()
+    view_consult = int(view_raw) if view_raw.isdigit() else None
     return render_template("admin/consultations.html", rows=rows, ckpi=ckpi, q=q,
-                           rx=rx, eligible=eligible, active_vets=active_vets,
-                           services=services, log_appt=log_appt, pager=pg)
+                           period=period, eligible=eligible, active_vets=active_vets,
+                           log_appt=log_appt, view_consult=view_consult, pager=pg)
 
 
 @app.route("/admin/consultations/new", methods=["GET", "POST"])
@@ -1407,8 +1456,8 @@ def admin_consultation_new():
     if conn is None:
         flash("Database connection failed.", "danger")
         return render_template("admin/consultation_form.html", eligible=[],
-                               active_vets=[], services=[], prefill=None)
-    eligible, active_vets, services, prefill = [], [], [], None
+                               active_vets=[], prefill=None)
+    eligible, active_vets, prefill = [], [], None
     try:
         with conn.cursor() as cur:
             if request.method == "POST":
@@ -1417,84 +1466,107 @@ def admin_consultation_new():
                 except ValueError:
                     appt_id = 0
                 try:
-                    vet_id = int(request.form.get("vet_id", 0))
+                    posted_vet = int(request.form.get("vet_id", 0))
                 except ValueError:
-                    vet_id = 0
-                try:
-                    service_id = int(request.form.get("service_id", 0))
-                except ValueError:
-                    service_id = 0
+                    posted_vet = 0
                 diagnosis = request.form.get("diagnosis", "").strip()
-                treatment = request.form.get("treatment", "").strip() or None
-                notes = request.form.get("notes", "").strip() or None
-                if appt_id <= 0 or not diagnosis:
-                    flash("Appointment and diagnosis are required.", "danger")
-                elif vet_id <= 0:
-                    flash("Select the attending vet.", "danger")
+                treatment = request.form.get("treatment", "").strip()
+                notes = request.form.get("notes", "").strip()
+                error = None
+                appt = None
+                vet = None
+                if (appt_id <= 0 or not diagnosis or not treatment
+                        or not notes):
+                    error = ("Appointment, diagnosis, treatment and notes are"
+                             " required.")
                 else:
-                    cur.execute("SELECT id FROM vets WHERE id=%s AND is_active=1"
-                                " LIMIT 1", (vet_id,))
-                    vet_ok = cur.fetchone()
-                    cur.execute("SELECT id, name, fee FROM services"
-                                " WHERE id=%s AND is_active=1 LIMIT 1",
-                                (service_id,))
-                    service = cur.fetchone()
-                    if not vet_ok:
-                        flash("Invalid vet (must be active).", "danger")
-                    elif not service:
-                        flash("Select a valid active service.", "danger")
+                    # The service is fixed by the appointment. The posted
+                    # service_id is ignored so nobody can re-price a visit.
+                    cur.execute(
+                        "SELECT a.pet_id, a.client_id, a.vet_id, a.reason,"
+                        " s.id AS service_id, s.name AS service_name, s.fee"
+                        " FROM appointments a"
+                        " LEFT JOIN services s ON s.name=a.reason"
+                        " WHERE a.id=%s AND a.status='approved' LIMIT 1",
+                        (appt_id,),
+                    )
+                    appt = cur.fetchone()
+                    if not appt:
+                        error = "Invalid appointment (must be approved)."
+                    elif not appt["service_id"]:
+                        error = ("This appointment's service is not in the fixed"
+                                 " price list — correct the booking first.")
+                    elif appt["vet_id"]:
+                        cur.execute("SELECT id, full_name FROM vets"
+                                    " WHERE id=%s LIMIT 1", (appt["vet_id"],))
+                        vet = cur.fetchone()
+                        if not vet:
+                            error = "The vet on this appointment no longer exists."
+                    elif posted_vet <= 0:
+                        error = ("This appointment has no assigned vet — choose"
+                                 " the attending vet.")
                     else:
+                        cur.execute("SELECT id, full_name FROM vets"
+                                    " WHERE id=%s AND is_active=1 LIMIT 1",
+                                    (posted_vet,))
+                        vet = cur.fetchone()
+                        if not vet:
+                            error = "Choose an active attending vet."
+                if error:
+                    flash(error, "danger")
+                else:
+                    amount = appt["fee"] or 0
+                    # A live bill may already exist (issued from Invoices before
+                    # the visit was logged) — never create a second one. A
+                    # cancelled bill does not block a replacement.
+                    cur.execute("SELECT id FROM invoices WHERE appointment_id=%s"
+                                " AND status <> 'cancelled' LIMIT 1", (appt_id,))
+                    existing_bill = cur.fetchone()
+                    with tx(conn):
                         cur.execute(
-                            "SELECT pet_id, client_id FROM appointments"
-                            " WHERE id=%s AND status='approved' LIMIT 1",
-                            (appt_id,),
+                            "INSERT INTO consultations"
+                            " (appointment_id, pet_id, vet_id, service_id,"
+                            " diagnosis, treatment, notes)"
+                            " VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                            (appt_id, appt["pet_id"], vet["id"],
+                             appt["service_id"], diagnosis, treatment, notes),
                         )
-                        appt = cur.fetchone()
-                        if not appt:
-                            flash("Invalid appointment (must be approved).", "danger")
-                        else:
-                            amount = service["fee"] or 0
-                            with tx(conn):
-                                cur.execute(
-                                    "INSERT INTO consultations"
-                                    " (appointment_id, pet_id, vet_id, service_id,"
-                                    " diagnosis, treatment, notes)"
-                                    " VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                                    (appt_id, appt["pet_id"], vet_id, service_id,
-                                     diagnosis, treatment, notes),
-                                )
-                                consult_id = cur.lastrowid
-                                cur.execute(
-                                    "UPDATE appointments SET status='completed', vet_id=%s"
-                                    " WHERE id=%s",
-                                    (vet_id, appt_id),
-                                )
-                                cur.execute(
-                                    "UPDATE clinic_queue SET vet_id=%s"
-                                    " WHERE appointment_id=%s",
-                                    (vet_id, appt_id),
-                                )
-                                if amount > 0:
-                                    cur.execute(
-                                        "INSERT INTO invoices (client_id, appointment_id,"
-                                        " consultation_id, amount)"
-                                        " VALUES (%s,%s,%s,%s)",
-                                        (appt["client_id"], appt_id, consult_id,
-                                         amount))
-                            if amount > 0:
-                                flash(f"Consultation logged + bill ₱{amount:.2f}"
-                                      f" ({service['name']}) issued.", "success")
-                            else:
-                                flash(f"Consultation logged ({service['name']}) —"
-                                      " no fee on this service.", "success")
-                            conn.close()
-                            return redirect(url_for("admin_consultation_detail",
-                                                    consult_id=consult_id))
+                        consult_id = cur.lastrowid
+                        cur.execute(
+                            "UPDATE appointments SET status='completed', vet_id=%s"
+                            " WHERE id=%s", (vet["id"], appt_id))
+                        cur.execute(
+                            "UPDATE clinic_queue SET vet_id=%s"
+                            " WHERE appointment_id=%s", (vet["id"], appt_id))
+                        if amount > 0 and not existing_bill:
+                            cur.execute(
+                                "INSERT INTO invoices (client_id, appointment_id,"
+                                " consultation_id, amount)"
+                                " VALUES (%s,%s,%s,%s)",
+                                (appt["client_id"], appt_id, consult_id, amount))
+                    if existing_bill:
+                        flash(f"Consultation logged ({appt['service_name']}) —"
+                              " the bill already issued for this visit is kept.",
+                              "success")
+                    elif amount > 0:
+                        flash(f"Consultation logged + bill ₱{float(amount):.2f}"
+                              f" ({appt['service_name']}) issued.", "success")
+                    else:
+                        flash(f"Consultation logged ({appt['service_name']}) —"
+                              " no fee on this service.", "success")
+                    conn.close()
+                    return redirect(url_for("admin_consultations",
+                                            view=consult_id))
             cur.execute(
                 "SELECT a.id, a.appointment_date, a.reason, a.vet_id,"
+                " v.full_name AS vet_name,"
+                " s.id AS service_id, s.name AS service_name,"
+                " s.fee AS service_fee, s.inclusions AS service_inclusions,"
                 " p.name AS pet_name, o.full_name AS owner_name"
                 " FROM appointments a JOIN pets p ON p.id=a.pet_id"
                 " JOIN clients o ON o.id=a.client_id"
+                " LEFT JOIN vets v ON v.id=a.vet_id"
+                " LEFT JOIN services s ON s.name=a.reason"
                 " WHERE a.status='approved'"
                 " ORDER BY a.appointment_date DESC, a.id DESC LIMIT 50"
             )
@@ -1502,9 +1574,6 @@ def admin_consultation_new():
             cur.execute("SELECT id, full_name FROM vets WHERE is_active=1"
                         " ORDER BY full_name ASC")
             active_vets = cur.fetchall()
-            cur.execute("SELECT id, name, fee, duration, inclusions FROM services"
-                        " WHERE is_active=1 ORDER BY sort_order ASC, name ASC")
-            services = cur.fetchall()
             pre_raw = request.args.get("appointment_id", "").strip()
             if pre_raw.isdigit():
                 cur.execute(
@@ -1520,70 +1589,20 @@ def admin_consultation_new():
         flash("Could not save consultation.", "danger")
         eligible = []
         active_vets = []
-        services = []
     finally:
         try:
             conn.close()
         except Exception:
             pass
     return render_template("admin/consultation_form.html", eligible=eligible,
-                           active_vets=active_vets, services=services,
-                           prefill=prefill)
+                           active_vets=active_vets, prefill=prefill)
 
 
-@app.route("/admin/consultations/<int:consult_id>", methods=["GET", "POST"])
+@app.route("/admin/consultations/<int:consult_id>")
 @role_required("admin", "staff")
 def admin_consultation_detail(consult_id):
-    conn = db()
-    if conn is None:
-        flash("Database connection failed.", "danger")
-        return redirect(url_for("admin_consultations"))
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT c.*, p.name AS pet_name, v.full_name AS vet_name,"
-                " s.name AS service_name, s.fee AS service_fee"
-                " FROM consultations c"
-                " JOIN pets p ON p.id=c.pet_id"
-                " JOIN vets v ON v.id=c.vet_id"
-                " LEFT JOIN services s ON s.id=c.service_id"
-                " WHERE c.id=%s LIMIT 1", (consult_id,)
-            )
-            consult = cur.fetchone()
-            if not consult:
-                flash("Consultation not found.", "danger")
-                return redirect(url_for("admin_consultations"))
-            if request.method == "POST":
-                medicine = request.form.get("medicine_name", "").strip() or None
-                dosage = request.form.get("dosage", "").strip() or None
-                instructions = request.form.get("instructions", "").strip() or None
-                if not (medicine or dosage or instructions):
-                    flash("Enter a medicine or some instructions first.", "danger")
-                else:
-                    cur.execute(
-                        "INSERT INTO prescriptions_treatments"
-                        " (consultation_id, medicine_name, dosage,"
-                        " quantity_used, instructions)"
-                        " VALUES (%s,%s,%s,1,%s)",
-                        (consult_id, medicine, dosage, instructions),
-                    )
-                    flash("Treatment added.", "success")
-            cur.execute(
-                "SELECT r.*, COALESCE(r.medicine_name, i.item_name) AS item_name"
-                " FROM prescriptions_treatments r"
-                " LEFT JOIN inventory i ON i.id=r.inventory_id"
-                " WHERE r.consultation_id=%s ORDER BY r.id ASC", (consult_id,)
-            )
-            rxs = cur.fetchall()
-    except pymysql.MySQLError as e:
-        print(f"Consult detail failed: {e}")
-        flash("Could not load consultation.", "danger")
-        return redirect(url_for("admin_consultations"))
-    finally:
-        conn.close()
-    can_edit = True  # shared surface: admin + staff operate jointly
-    return render_template("admin/consultation_detail.html",
-                           consult=consult, rxs=rxs, can_edit=can_edit)
+    # Records are viewed in the list-page popup; keep old links working.
+    return redirect(url_for("admin_consultations", view=consult_id))
 
 
 # ---------------- Invoices (admin bills, client pays) ----------------
@@ -1603,12 +1622,13 @@ def admin_invoices():
         vstatus = "all"
     vkpi = {"unpaid_n": 0, "unpaid": "0.00", "paid": 0, "cancelled": 0}
     pg = None
+    unbilled = []
     conn = db()
     if conn is None:
         flash("Database connection failed.", "danger")
         return render_template("admin/invoices.html", invoices=[], owners=[],
                                vkpi=vkpi, q=q, vstatus=vstatus,
-                               statuses=INV_STATUSES, pager=None)
+                               statuses=INV_STATUSES, pager=None, unbilled=[])
     try:
         with conn.cursor() as cur:
             if request.method == "POST":
@@ -1624,14 +1644,12 @@ def admin_invoices():
                 appt_id = int(appt_raw) if appt_raw.isdigit() else None
                 cons_raw = request.form.get("consultation_id", "")
                 cons_id = int(cons_raw) if cons_raw.isdigit() else None
-                try:
-                    amount = float(request.form.get("amount", 0))
-                except ValueError:
-                    amount = 0
+                # The amount is never accepted from the form: it is the fee of
+                # the appointment's service, read from the fixed price list.
                 if owner_id <= 0:
                     flash("Select a client.", "danger")
-                elif amount <= 0:
-                    flash("Amount must be more than zero.", "danger")
+                elif appt_id is None:
+                    flash("Choose the appointment this bill is for.", "danger")
                 else:
                     cur.execute("SELECT id FROM clients WHERE id=%s LIMIT 1",
                                 (owner_id,))
@@ -1639,14 +1657,36 @@ def admin_invoices():
                         flash("Invalid client.", "danger")
                     else:
                         ref_error = None
-                        if appt_id is not None:
+                        amount = None
+                        cur.execute(
+                            "SELECT a.client_id, a.status, s.name AS service_name,"
+                            " s.fee FROM appointments a"
+                            " LEFT JOIN services s ON s.name=a.reason"
+                            " WHERE a.id=%s LIMIT 1", (appt_id,))
+                        appt = cur.fetchone()
+                        if not appt:
+                            ref_error = ("That appointment number was not found.")
+                        elif appt["client_id"] != owner_id:
+                            ref_error = ("That appointment does not belong to"
+                                         " the selected client.")
+                        elif appt["status"] not in ("approved", "completed"):
+                            ref_error = ("Only approved or completed visits can"
+                                         " be billed.")
+                        elif appt["fee"] is None:
+                            ref_error = ("This visit's service is not in the fixed"
+                                         " price list — correct the booking first.")
+                        elif appt["fee"] <= 0:
+                            ref_error = "This service has no fee to bill."
+                        else:
                             cur.execute(
-                                "SELECT client_id FROM appointments WHERE id=%s"
-                                " LIMIT 1", (appt_id,))
-                            appt = cur.fetchone()
-                            if not appt or appt["client_id"] != owner_id:
-                                ref_error = ("That appointment does not belong to"
-                                             " the selected client.")
+                                "SELECT id FROM invoices WHERE appointment_id=%s"
+                                " AND status <> 'cancelled' LIMIT 1", (appt_id,))
+                            if cur.fetchone():
+                                ref_error = ("This appointment already has a live"
+                                             " bill — open it instead of issuing"
+                                             " another.")
+                            else:
+                                amount = appt["fee"]
                         if ref_error is None and cons_id is not None:
                             cur.execute(
                                 "SELECT a.client_id FROM consultations c"
@@ -1664,7 +1704,8 @@ def admin_invoices():
                                 " consultation_id, amount) VALUES (%s,%s,%s,%s)",
                                 (owner_id, appt_id, cons_id, amount),
                             )
-                            flash("Invoice issued.", "success")
+                            flash(f"Bill ₱{float(amount):.2f} issued for"
+                                  f" {appt['service_name']}.", "success")
                             conn.close()
                             return redirect(url_for("admin_invoices"))
             pcond = period_cond('i.issued_date', period)
@@ -1695,10 +1736,31 @@ def admin_invoices():
             cur.execute("SELECT id, full_name FROM clients"
                         " ORDER BY full_name ASC")
             owners = cur.fetchall()
+            # Visits whose bills are all cancelled can be billed again; only a
+            # live (unpaid/paid) invoice makes a visit unbillable.
+            cur.execute(
+                "SELECT a.id, a.client_id, a.appointment_date, a.reason,"
+                " s.name AS service_name, s.fee, p.name AS pet_name"
+                " FROM appointments a JOIN pets p ON p.id=a.pet_id"
+                " LEFT JOIN services s ON s.name=a.reason"
+                " WHERE a.status IN ('approved', 'completed')"
+                " AND s.fee IS NOT NULL AND s.fee > 0"
+                " AND NOT EXISTS (SELECT 1 FROM invoices i"
+                "                 WHERE i.appointment_id=a.id"
+                "                 AND i.status <> 'cancelled')"
+                " ORDER BY a.appointment_date DESC, a.id DESC")
+            for a in cur.fetchall():
+                fee = float(a["fee"]) if a["fee"] is not None else 0.0
+                label = (f"#{a['id']} · {a['appointment_date']:%b %d, %Y}"
+                         f" · {a['service_name'] or a['reason']}"
+                         f" · {a['pet_name']}")
+                unbilled.append({"id": a["id"],
+                                 "client_id": a["client_id"],
+                                 "label": label, "fee": fee})
     except pymysql.MySQLError as e:
         print(f"Invoices failed: {e}")
         flash("Could not load invoices.", "danger")
-        invoices, owners = [], []
+        invoices, owners, unbilled = [], [], []
     finally:
         try:
             conn.close()
@@ -1706,7 +1768,7 @@ def admin_invoices():
             pass
     return render_template("admin/invoices.html", invoices=invoices, owners=owners,
                            vkpi=vkpi, q=q, vstatus=vstatus, statuses=INV_STATUSES,
-                           pager=pg)
+                           pager=pg, unbilled=unbilled)
 
 
 @app.route("/admin/invoices/<int:inv_id>/receipt")
@@ -1959,6 +2021,7 @@ def admin_clients():
     ckpi = {"total": 0, "active": 0, "new": 0}
     rows = []
     pg = None
+    visits_by, bills_by, pets_by = {}, {}, {}
     conn = db()
     if conn is None:
         flash("Database connection failed.", "danger")
@@ -1981,81 +2044,87 @@ def admin_clients():
                     params.extend([like, like])
                 pg = paginated(
                     cur, "SELECT COUNT(*) AS c FROM clients u" + where, params,
-                    "SELECT u.id, u.full_name, u.phone,"
+                    "SELECT u.id, u.full_name, u.phone, u.address,"
                     " (SELECT COUNT(*) FROM pets p WHERE p.client_id=u.id) AS pets,"
                     " (SELECT COUNT(*) FROM appointments a WHERE a.client_id=u.id) AS visits"
                     " FROM clients u" + where + " ORDER BY u.full_name ASC")
                 rows = pg["rows"]
+                ids = [r["id"] for r in rows]
+                if ids:
+                    cur.execute(
+                        "SELECT client_id, id, name, species FROM pets"
+                        " WHERE client_id IN %s ORDER BY name ASC", (ids,))
+                    for pet in cur.fetchall():
+                        pets_by.setdefault(pet["client_id"], []).append(pet)
+                    cur.execute(
+                        "SELECT a.client_id, a.id, a.appointment_date,"
+                        " a.appointment_time, a.reason, a.status,"
+                        " p.name AS pet_name, v.full_name AS vet_name"
+                        " FROM appointments a JOIN pets p ON p.id=a.pet_id"
+                        " LEFT JOIN vets v ON v.id=a.vet_id"
+                        " WHERE a.client_id IN %s"
+                        " ORDER BY a.appointment_date DESC, a.id DESC", (ids,))
+                    for v in cur.fetchall():
+                        visits_by.setdefault(v["client_id"], []).append(v)
+                    cur.execute(
+                        "SELECT client_id, id, amount, status, issued_date"
+                        " FROM invoices WHERE client_id IN %s"
+                        " ORDER BY issued_date DESC", (ids,))
+                    for b in cur.fetchall():
+                        bills_by.setdefault(b["client_id"], []).append(b)
         except pymysql.MySQLError as e:
             print(f"Clients failed: {e}")
             flash("Could not load clients.", "danger")
         finally:
             conn.close()
-    return render_template("admin/clients.html", rows=rows, q=q, ckpi=ckpi, pager=pg)
+    return render_template("admin/clients.html", rows=rows, q=q, ckpi=ckpi,
+                           pager=pg, visits_by=visits_by, bills_by=bills_by,
+                           pets_by=pets_by)
 
 
 @app.route("/admin/clients/<int:owner_id>", methods=["GET", "POST"])
 @role_required("admin", "staff")
 def admin_client_detail(owner_id):
+    # Records open in the list-page popup; keep old links working.
+    if request.method == "GET":
+        return redirect(url_for("admin_clients"))
+    name = request.form.get("full_name", "").strip()
+    phone = request.form.get("phone", "").strip()
+    address = request.form.get("address", "").strip() or None
+    if not name:
+        flash("Client name is required.", "danger")
+        return redirect(url_for("admin_clients"))
+    if not phone:
+        flash("Client phone number is required.", "danger")
+        return redirect(url_for("admin_clients"))
+    if not valid_phone(phone):
+        flash("Invalid phone number: " + PH_MOBILE_HINT, "danger")
+        return redirect(url_for("admin_clients"))
     conn = db()
     if conn is None:
         flash("Database connection failed.", "danger")
         return redirect(url_for("admin_clients"))
     try:
         with conn.cursor() as cur:
-            if request.method == "POST":
-                name = request.form.get("full_name", "").strip()
-                phone = "".join(c for c in request.form.get("phone", "") if c.isdigit())
-                address = request.form.get("address", "").strip() or None
-                if not name:
-                    flash("Client name is required.", "danger")
-                elif not phone.startswith("09") or len(phone) != 11:
-                    flash("Invalid phone number: " + PH_MOBILE_HINT, "danger")
-                else:
-                    try:
-                        cur.execute("UPDATE clients SET full_name=%s, phone=%s,"
-                                    " address=%s WHERE id=%s",
-                                    (name, phone, address, owner_id))
-                    except pymysql.IntegrityError:
-                        flash("That phone number is already registered.", "danger")
-                        conn.close()
-                        return redirect(url_for("admin_client_detail",
-                                                owner_id=owner_id))
-                    flash("Client record updated.", "success")
-                    conn.close()
-                    return redirect(url_for("admin_client_detail", owner_id=owner_id))
-            cur.execute("SELECT id, full_name, phone, address, created_at FROM clients"
-                        " WHERE id=%s LIMIT 1", (owner_id,))
-            owner = cur.fetchone()
-            if not owner:
-                flash("Client not found.", "danger")
-                conn.close()
-                return redirect(url_for("admin_clients"))
-            cur.execute("SELECT * FROM pets WHERE client_id=%s ORDER BY name ASC",
+            cur.execute("SELECT id FROM clients WHERE id=%s LIMIT 1",
                         (owner_id,))
-            pets = cur.fetchall()
-            cur.execute(
-                "SELECT a.id, a.appointment_date, a.appointment_time, a.reason, a.status,"
-                " p.name AS pet_name, v.full_name AS vet_name"
-                " FROM appointments a JOIN pets p ON p.id=a.pet_id"
-                " LEFT JOIN vets v ON v.id=a.vet_id"
-                " WHERE a.client_id=%s ORDER BY a.appointment_date DESC LIMIT 20",
-                (owner_id,))
-            visits = cur.fetchall()
-            cur.execute("SELECT id, amount, status, issued_date FROM invoices"
-                        " WHERE client_id=%s ORDER BY issued_date DESC LIMIT 20", (owner_id,))
-            bills = cur.fetchall()
+            if not cur.fetchone():
+                flash("Client not found.", "danger")
+                return redirect(url_for("admin_clients"))
+            try:
+                cur.execute("UPDATE clients SET full_name=%s, phone=%s,"
+                            " address=%s WHERE id=%s",
+                            (name, phone, address, owner_id))
+            except pymysql.IntegrityError:
+                flash("That phone number is already registered.", "danger")
+                return redirect(url_for("admin_clients"))
+            flash("Client record updated.", "success")
     except pymysql.MySQLError as e:
-        print(f"Client detail failed: {e}")
-        flash("Could not load client.", "danger")
-        return redirect(url_for("admin_clients"))
+        print(f"Client edit failed: {e}")
+        flash("Could not update the client.", "danger")
     finally:
-        try:
-            conn.close()
-        except Exception:
-            pass
-    return render_template("admin/client_detail.html", owner=owner, pets=pets,
-                           visits=visits, bills=bills)
+        conn.close()
+    return redirect(url_for("admin_clients"))
 
 
 @app.route("/admin/pets")
@@ -2111,7 +2180,8 @@ def admin_pets():
             conn.close()
     return render_template("admin/pets.html", rows=rows, species=species, q=q,
                            pkpi=pkpi, species_choices=["All"] + SPECIES_CHOICES,
-                           pager=pg)
+                           pet_species_choices=SPECIES_CHOICES,
+                           pet_gender_choices=GENDER_CHOICES, pager=pg)
 
 
 @app.route("/admin/pets/<int:pet_id>/edit", methods=["GET", "POST"])
@@ -2130,7 +2200,8 @@ def admin_pet_edit(pet_id):
                 gender = request.form.get("gender", "").strip() or None
                 age_raw = request.form.get("age", "").strip()
                 weight_raw = request.form.get("weight", "").strip()
-                age = weight = None
+                height_raw = request.form.get("height", "").strip()
+                age = weight = height = None
                 errors = []
                 if not name:
                     errors.append("Pet name is required.")
@@ -2152,16 +2223,24 @@ def admin_pet_edit(pet_id):
                             raise ValueError
                     except ValueError:
                         errors.append("Weight must be a number from 0 to 200 kg.")
+                if height_raw:
+                    try:
+                        height = float(height_raw)
+                        if not 0 < height <= 300:
+                            raise ValueError
+                    except ValueError:
+                        errors.append("Height must be a number from 1 to 300 cm.")
                 for e in errors:
                     flash(e, "danger")
-                if not errors:
-                    cur.execute(
-                        "UPDATE pets SET name=%s, species=%s, breed=%s, age=%s,"
-                        " gender=%s, weight=%s WHERE id=%s",
-                        (name, species, breed, age, gender, weight, pet_id))
-                    flash("Pet record updated.", "success")
-                    conn.close()
-                    return redirect(url_for("admin_pets", species=species))
+                if errors:
+                    return redirect(url_for("admin_pets"))
+                cur.execute(
+                    "UPDATE pets SET name=%s, species=%s, breed=%s, age=%s,"
+                    " gender=%s, weight=%s, height=%s WHERE id=%s",
+                    (name, species, breed, age, gender, weight, height, pet_id))
+                flash("Pet record updated.", "success")
+                conn.close()
+                return redirect(url_for("admin_pets", species=species))
             cur.execute("SELECT p.*, o.full_name AS owner_name FROM pets p"
                         " JOIN clients o ON o.id=p.client_id WHERE p.id=%s LIMIT 1",
                         (pet_id,))
@@ -2187,7 +2266,7 @@ def admin_pet_edit(pet_id):
 VET_STATUSES = ["active", "inactive"]
 
 
-@app.route("/admin/vets", methods=["GET", "POST"])
+@app.route("/admin/vets")
 @role_required("admin", "staff")
 def admin_vets():
     period = request.args.get("period", "All Time")
@@ -2207,25 +2286,6 @@ def admin_vets():
                                vstatus=vstatus, statuses=VET_STATUSES, pager=None)
     try:
         with conn.cursor() as cur:
-            if request.method == "POST":
-                if session.get("role") != "admin":
-                    flash("Only Admin can add vets.", "danger")
-                    return redirect(url_for("admin_vets"))
-                full_name = request.form.get("full_name", "").strip()
-                specialty = request.form.get("specialty", "").strip() or None
-                phone = "".join(c for c in request.form.get("phone", "")
-                                if c.isdigit()) or None
-                if not full_name:
-                    flash("Vet name is required.", "danger")
-                elif phone is not None and len(phone) < 7:
-                    flash("Phone looks too short (7+ digits).", "danger")
-                else:
-                    cur.execute(
-                        "INSERT INTO vets (full_name, specialty, phone)"
-                        " VALUES (%s,%s,%s)", (full_name, specialty, phone))
-                    flash(f"Dr. {full_name} added to the directory.", "success")
-                    conn.close()
-                    return redirect(url_for("admin_vets"))
             pcond = period_cond('created_at', period)
             cur.execute("SELECT COUNT(*) AS c FROM vets"
                         f" WHERE {pcond}")
@@ -2427,6 +2487,8 @@ def admin_settings_profile():
     new_pw = request.form.get("new_password", "")
     confirm = request.form.get("confirm_password", "")
     want_pw = bool(current or new_pw or confirm)
+    uid = session["user_id"]
+    remove_photo = request.form.get("remove_photo") == "1"
 
     errors = []
     if len(full_name) < 2:
@@ -2438,7 +2500,15 @@ def admin_settings_profile():
             errors.append("The new password needs at least 8 characters.")
         if new_pw != confirm:
             errors.append("The new passwords do not match.")
+    new_avatar = None
+    upload = request.files.get("photo")
+    if upload and (upload.filename or "").strip():
+        new_avatar, err = _store_image(upload, "avatars", f"u{uid}")
+        if err:
+            errors.append(err)
     if errors:
+        if new_avatar:
+            _delete_image("avatars", new_avatar)
         for msg in errors:
             flash(msg, "danger")
         return redirect(url_for("admin_settings"))
@@ -2447,34 +2517,44 @@ def admin_settings_profile():
     if conn is None:
         flash("Database connection failed.", "danger")
         return redirect(url_for("admin_settings"))
+    old_avatar, avatar = None, None
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT email FROM users WHERE email=%s AND id<>%s LIMIT 1",
-                        (email, session["user_id"]))
+                        (email, uid))
             if cur.fetchone():
                 flash("That email is already used by another account.", "danger")
                 return redirect(url_for("admin_settings"))
+            cur.execute("SELECT avatar, password FROM users WHERE id=%s LIMIT 1",
+                        (uid,))
+            me = cur.fetchone() or {}
+            old_avatar = me.get("avatar")
+            avatar = new_avatar or (None if remove_photo else old_avatar)
             if want_pw:
-                cur.execute("SELECT password FROM users WHERE id=%s LIMIT 1",
-                            (session["user_id"],))
-                row = cur.fetchone()
                 try:
-                    ok = bool(row) and bcrypt.checkpw(
-                        current.encode(), row["password"].encode())
+                    ok = bool(me) and bcrypt.checkpw(
+                        current.encode(), (me.get("password") or "").encode())
                 except ValueError:
                     ok = False
                 if not ok:
                     flash("Your current password is incorrect.", "danger")
                     return redirect(url_for("admin_settings"))
                 hashed = bcrypt.hashpw(new_pw.encode(), bcrypt.gensalt()).decode()
-                cur.execute("UPDATE users SET full_name=%s, email=%s, password=%s"
-                            " WHERE id=%s",
-                            (full_name, email, hashed, session["user_id"]))
+                cur.execute("UPDATE users SET full_name=%s, email=%s,"
+                            " password=%s, avatar=%s WHERE id=%s",
+                            (full_name, email, hashed, avatar, uid))
             else:
-                cur.execute("UPDATE users SET full_name=%s, email=%s WHERE id=%s",
-                            (full_name, email, session["user_id"]))
+                cur.execute("UPDATE users SET full_name=%s, email=%s, avatar=%s"
+                            " WHERE id=%s", (full_name, email, avatar, uid))
+        if old_avatar and old_avatar != avatar:
+            _delete_image("avatars", old_avatar)
         session["full_name"] = full_name
-        flash("Profile saved." + (" Password changed." if want_pw else ""), "success")
+        session["avatar"] = avatar or None
+        photo_note = (" Photo updated." if new_avatar
+                      else " Photo removed." if remove_photo and old_avatar
+                      else "")
+        flash("Profile saved." + photo_note
+              + (" Password changed." if want_pw else ""), "success")
     except pymysql.MySQLError as e:
         print(f"Profile save failed: {e}")
         flash("Could not save your profile.", "danger")
@@ -2483,87 +2563,67 @@ def admin_settings_profile():
     return redirect(url_for("admin_settings"))
 
 
-@app.route("/admin/settings/photo", methods=["POST"])
-@role_required("admin", "staff")
-def admin_settings_photo():
-    uid = session["user_id"]
-    conn = db()
-    if conn is None:
-        flash("Database connection failed.", "danger")
-        return redirect(url_for("admin_settings"))
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT avatar FROM users WHERE id=%s LIMIT 1", (uid,))
-            row = cur.fetchone()
-            old = (row or {}).get("avatar")
-            if request.form.get("photo_action") == "remove":
-                cur.execute("UPDATE users SET avatar=NULL WHERE id=%s", (uid,))
-                _delete_image("avatars", old)
-                session["avatar"] = None
-                flash("Profile photo removed.", "success")
-                return redirect(url_for("admin_settings"))
-            name, err = _store_image(request.files.get("photo"), "avatars",
-                                     f"u{uid}")
-            if err:
-                flash(err, "danger")
-                return redirect(url_for("admin_settings"))
-            cur.execute("UPDATE users SET avatar=%s WHERE id=%s", (name, uid))
-        _delete_image("avatars", old)
-        session["avatar"] = name
-        flash("Profile photo updated.", "success")
-    except pymysql.MySQLError as e:
-        print(f"Photo save failed: {e}")
-        flash("Could not save the photo.", "danger")
-    finally:
-        conn.close()
-    return redirect(url_for("admin_settings"))
-
-
 @app.route("/admin/settings/vets", methods=["POST"])
 @role_required("admin")
 def admin_settings_vet_save():
+    # Same editor serves Settings → Vet profiles and the Vets dashboard.
+    back = (url_for("admin_vets") if request.form.get("return_to") == "vets"
+            else url_for("admin_settings") + "#vets")
     vet_raw = request.form.get("vet_id", "").strip()
     full_name = request.form.get("full_name", "").strip()
     specialty = request.form.get("specialty", "").strip() or None
-    phone = "".join(c for c in request.form.get("phone", "") if c.isdigit()) or None
+    phone = request.form.get("phone", "").strip() or None
     email = request.form.get("email", "").strip() or None
     license_no = request.form.get("license_no", "").strip() or None
     bio = request.form.get("bio", "").strip() or None
-    is_active = 1 if request.form.get("is_active") == "1" else 0
+    posted_active = request.form.get("is_active")
 
     errors = []
     if len(full_name) < 2:
         errors.append("Enter the vet's full name.")
-    if phone and not 7 <= len(phone) <= 13:
-        errors.append("Phone must contain 7 to 13 digits.")
+    if phone and not valid_phone(phone):
+        errors.append("Invalid phone number: " + PH_MOBILE_HINT)
     if email and ("@" not in email or len(email) < 5):
         errors.append("Enter a valid email address.")
     if errors:
         for msg in errors:
             flash(msg, "danger")
-        return redirect(url_for("admin_settings") + "#vets")
+        return redirect(back)
 
     conn = db()
     if conn is None:
         flash("Database connection failed.", "danger")
-        return redirect(url_for("admin_settings"))
+        return redirect(back)
     vet_id = int(vet_raw) if vet_raw.isdigit() else None
     old_photo = None
     try:
         with conn.cursor() as cur:
+            if phone:
+                cur.execute("SELECT id FROM vets WHERE phone=%s"
+                            " AND id<>%s LIMIT 1", (phone, vet_id or 0))
+                if cur.fetchone():
+                    flash("That phone number is already registered to another"
+                          " vet.", "danger")
+                    return redirect(back)
             if vet_id:
-                cur.execute("SELECT photo FROM vets WHERE id=%s LIMIT 1", (vet_id,))
+                cur.execute("SELECT photo, is_active FROM vets WHERE id=%s"
+                            " LIMIT 1", (vet_id,))
                 row = cur.fetchone()
                 if not row:
                     flash(f"Vet #{vet_id} not found.", "danger")
-                    return redirect(url_for("admin_settings") + "#vets")
+                    return redirect(back)
                 old_photo = row["photo"]
+                # The Vets dashboard editor has no status field: status stays
+                # on the password-gated activate/deactivate buttons.
+                is_active = (1 if posted_active == "1" else 0) \
+                    if posted_active is not None else row["is_active"]
                 cur.execute(
                     "UPDATE vets SET full_name=%s, specialty=%s, phone=%s,"
                     " email=%s, license_no=%s, bio=%s, is_active=%s WHERE id=%s",
                     (full_name, specialty, phone, email, license_no, bio,
                      is_active, vet_id))
             else:
+                is_active = 1 if posted_active == "1" else 0
                 cur.execute(
                     "INSERT INTO vets (full_name, specialty, phone, email,"
                     " license_no, bio, is_active) VALUES (%s,%s,%s,%s,%s,%s,%s)",
@@ -2584,12 +2644,15 @@ def admin_settings_vet_save():
                 cur.execute("UPDATE vets SET photo=NULL WHERE id=%s", (vet_id,))
                 _delete_image("vets", old_photo)
         flash(f"Vet profile for Dr. {full_name} saved.", "success")
+    except pymysql.IntegrityError:
+        flash("That phone number is already registered to another vet.",
+              "danger")
     except pymysql.MySQLError as e:
         print(f"Vet profile save failed: {e}")
         flash("Could not save the vet profile.", "danger")
     finally:
         conn.close()
-    return redirect(url_for("admin_settings") + "#vets")
+    return redirect(back)
 
 
 @app.route("/admin/guide")
@@ -2611,7 +2674,7 @@ REPORTS_MENU = [
          "blurb": "Queue tickets by day: waiting, serving, done and skipped visits.",
          "icon": "i-queue"},
         {"kind": "consultations", "title": "Consultations Report",
-         "blurb": "Consults with attending vet, diagnosis, prescriptions and billing.",
+         "blurb": "Consults with attending vet, diagnosis, treatment and billing.",
          "icon": "i-pulse"},
     ]},
     {"label": "Clients & Pets", "cards": [
@@ -2816,17 +2879,10 @@ def _report_queue(cur, period, q):
 
 
 def _report_consultations(cur, period, q):
-    rx = request.args.get("rx", "all").strip()
-    if rx not in ("all", "yes", "no"):
-        rx = "all"
     pcond = period_cond("c.consultation_date", period)
     cur.execute("SELECT COUNT(*) AS c FROM consultations c"
                 f" WHERE {pcond}")
     total = cur.fetchone()["c"]
-    cur.execute("SELECT COUNT(*) AS c FROM consultations c"
-                f" WHERE {pcond} AND EXISTS (SELECT 1 FROM"
-                " prescriptions_treatments r WHERE r.consultation_id=c.id)")
-    withrx = cur.fetchone()["c"]
     cur.execute("SELECT COUNT(DISTINCT pet_id) AS c FROM consultations"
                 f" WHERE {period_cond('consultation_date', period)}")
     pets = cur.fetchone()["c"]
@@ -2841,12 +2897,6 @@ def _report_consultations(cur, period, q):
             " LEFT JOIN invoices i ON i.consultation_id=c.id")
     where = f" WHERE {pcond}"
     params = []
-    if rx == "yes":
-        where += (" AND EXISTS (SELECT 1 FROM prescriptions_treatments r"
-                  " WHERE r.consultation_id=c.id)")
-    elif rx == "no":
-        where += (" AND NOT EXISTS (SELECT 1 FROM prescriptions_treatments r"
-                  " WHERE r.consultation_id=c.id)")
     if q:
         like = f"%{q}%"
         where += (" AND (c.diagnosis LIKE %s OR p.name LIKE %s"
@@ -2856,14 +2906,11 @@ def _report_consultations(cur, period, q):
         cur, "SELECT COUNT(*) AS c" + base + where, params,
         "SELECT c.id, c.consultation_date, c.diagnosis,"
         " p.name AS pet_name, o.full_name AS owner_name,"
-        " u.full_name AS vet_name, i.amount AS billed, i.status AS bill_status,"
-        " (SELECT COUNT(*) FROM prescriptions_treatments r"
-        " WHERE r.consultation_id=c.id) AS rx" + base + where +
-        " ORDER BY c.consultation_date DESC")
+        " u.full_name AS vet_name, i.amount AS billed, i.status AS bill_status" +
+        base + where + " ORDER BY c.consultation_date DESC")
     return render_template("admin/report_consultations.html", rows=pg["rows"],
-                           rkpi={"total": total, "withrx": withrx, "pets": pets,
-                                 "billed": billed},
-                           pager=pg, period=period, q=q, rx=rx, periods=PERIODS)
+                           rkpi={"total": total, "pets": pets, "billed": billed},
+                           pager=pg, period=period, q=q, periods=PERIODS)
 
 
 def _report_invoices(cur, period, q):

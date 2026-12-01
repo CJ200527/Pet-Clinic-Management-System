@@ -100,6 +100,7 @@ SCHEMA = [
       age INT NULL,
       gender ENUM('Male', 'Female') NULL,
       weight DECIMAL(5,2) NULL,
+      height DECIMAL(5,2) NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT fk_pets_client FOREIGN KEY (client_id)
         REFERENCES clients (id) ON DELETE CASCADE ON UPDATE CASCADE
@@ -268,6 +269,9 @@ def run_setup(db_name=DB_NAME):
                 ("consultations", "service_id",
                  "ALTER TABLE consultations ADD COLUMN service_id INT NULL"
                  " AFTER vet_id"),
+                ("pets", "height",
+                 "ALTER TABLE pets ADD COLUMN height DECIMAL(5,2) NULL"
+                 " AFTER weight"),
             ]
             for table, column, ddl in upgrades:
                 cur.execute("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS"
@@ -276,6 +280,13 @@ def run_setup(db_name=DB_NAME):
                 if cur.fetchone()[0] == 0:
                     cur.execute(ddl)
                     print(f"Migrated: {table}.{column} column added.")
+            # Every phone number is unique: vet phones join clients.phones.
+            cur.execute("SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS"
+                        " WHERE TABLE_SCHEMA=%s AND TABLE_NAME='vets'"
+                        " AND INDEX_NAME='uq_vets_phone'", (db_name,))
+            if cur.fetchone()[0] == 0:
+                cur.execute("ALTER TABLE vets ADD UNIQUE KEY uq_vets_phone (phone)")
+                print("Migrated: unique vet phone.")
             cur.execute("SELECT COUNT(*) FROM users")
             seeded = 0
             if cur.fetchone()[0] == 0:

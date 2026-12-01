@@ -80,7 +80,7 @@
     <tbody>{% for e in rows %}
       <tr><td><strong>#{{ e.queue_number }}</strong></td><td>{{ e.queue_date|pretty_date }}</td>
           <td>{{ e.pet_name }} / {{ e.owner_name }}</td>
-          <td>{{ e.vet_name or 'TBD' }}</td>
+          <td>{{ e.vet_name or 'Unassigned' }}</td>
           <td><span class="badge badge-{{ e.status }}">{{ e.status }}</span></td></tr>
     {% endfor %}</tbody>
   </table>

@@ -4,3 +4,6 @@ __pycache__/
 
 # Runtime photo uploads (created by Settings)
 static/uploads/
+
+# Database safety dumps
+_backups/

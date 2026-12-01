@@ -10,28 +10,37 @@ Read `SESSION.md` at the start of every new session, then update it at the end.
 - `app.py` — all routes (single file — blueprint split proposed, pending):
   auth (`POST /login`; `GET /login` bounces to curtain; NO public register),
   public `/` landing + `POST /book-guest` (guest booking, auto client/pet),
-  records (`/clients`, `/clients/<id>` (staff-editable contact+address),
-  `/pets`, `/pets/<id>/edit` (staff-editable)),
-  vets (`/vets` (read: admin+staff; add/toggle: admin)),
-  admin (`/dashboard`, `/appointments`, `/consultations`, `/consultations/new`
-  (appointment + fixed service + attending-vet dropdown; bills the service fee),
-  `/consultations/<id>`,
+  records (`/clients` (the per-row eye opens a view-record popup: correct
+  name/phone/address + pets + visits + bills), `/clients/<id>` (POST-only
+  contact+address save), `/pets`, `/pets/<id>/edit` (staff-editable from a
+  per-row popup on the list; species fixed to Dog/Cat/Hamster/Rabbit; height) ),
+  vets (`/vets` (read: admin+staff; add/toggle: admin; Add Vet and the profile
+  pencil both use the full-field popup that posts to `/settings/vets`, no
+  status field on edit)),
+  admin (`/dashboard`, `/appointments`, `/consultations` (the per-row eye opens
+  a read-only popup; no prescriptions), `/consultations/new`
+  (appointment locks the service and assigned vet; bills the fixed fee;
+  diagnosis, treatment and notes all required; redirects back to the popup),
   `/users` (admin-only), `/users/<id>/delete` (admin + own password),
   `/appointments/new` (Staff books walk-in/phone clients, auto client/pet,
-  optional queue ticket), `/appointments/<id>/status` (admin-only + own
-  password; approving a same-day booking auto-queues it once its time
-  arrives),
+  optional queue ticket), `/appointments/<id>/status` (approve: admin+staff,
+  assigns the attending vet, no password; reject: admin + own password;
+  approving a same-day booking auto-queues it once its time arrives),
   `/queue` (read: admin+staff; add: admin+staff; sweeps due approved bookings
-  on every load), `/queue/<id>/status` (admin+staff; **done redirects to the
-  prefilled consultation modal**), `/queue/<id>/delete` (admin-only + own
-  password; hard delete, disables auto-queue for that appointment),
+  on every load; **Emergency tickets sort first**), `/queue/<id>/status`
+  (admin+staff; **done redirects to the prefilled consultation modal**),
+  `/queue/<id>/delete` (admin-only + own password; hard delete, disables
+  auto-queue for that appointment),
   `/services` (read: admin+staff; fee/duration/inclusions/availability edit:
   admin + own password; services are fixed — no create/delete),
-  `/invoices` (read: admin+staff; issue: admin), `/invoices/<id>/status`
+  `/invoices` (read: admin+staff; issue: admin — appointment required, the
+  dropdown lists only the chosen client's visits with no invoice, amount is
+  `services.fee` server-side), `/invoices/<id>/status`
   (admin-only + own password),
   `/users/<id>/status` (admin-only + own password), `/vets/<id>/status`
   (admin-only + own password),
-  `/settings` + `/settings/profile|photo` (own account, admin+staff) +
+  `/settings` + `/settings/profile` (own account incl. the optional photo,
+  admin+staff) +
   `/settings/vets` (vet profiles, admin-only), `/guide` (read-only
   plain-language English guide, Admin+Staff, no DB),
   `/reports` (read-only reports hub, Admin+Staff) + `/reports/<kind>`
@@ -51,10 +60,17 @@ Read `SESSION.md` at the start of every new session, then update it at the end.
   fixed `services` price list) + Admin/Staff/
   Duty-Vet seeds (bcrypt at runtime). Idempotent `upgrades` list adds later
   columns (`users.avatar`, vet photo/email/license/bio, prescription
-  `medicine_name`, `consultations.service_id`) on existing databases.
+  `medicine_name`, `consultations.service_id`, `pets.height`) and adds the
+  `uq_vets_phone` unique index on existing databases.
   Guarded by `if __name__ == "__main__"`.
   `database/migrate_clients_vets.py` — one-shot live upgrade (owners→clients,
   vet FKs, role ENUM). Don't change schema without updating it + CHANGELOG.
+  `script/reset_records.py` — wipes every clinic record (prescriptions →
+  invoices → consultations → queue → appointments → pets → clients → vets →
+  inventory) in FK-safe order and resets their AUTO_INCREMENT; keeps only
+  `users` (logins) and `services` (fixed price list). Requires typing `DELETE`
+  unless `--yes` is passed. Safety dumps go to the git-ignored `_backups/`
+  folder.
 - `templates/landing.html` + `static/css/landing.css` — EAVS Telly pattern, vet palette;
   login lives ONLY in the `#loginCurtain` card (no standalone login page).
   "What we offer" cards are `button.amenity` and open fee/duration/inclusion
@@ -116,7 +132,7 @@ Read `SESSION.md` at the start of every new session, then update it at the end.
     secrets in routes. Multi-write flows (booking, consultation, queue) must
     use the `tx()` helper.
 14. Upload law: photos go through `_store_image()` only — real format from
-    magic bytes (PNG/JPEG/WEBP), 3 MB cap, generated filename
+    magic bytes (PNG/JPEG/WEBP), 10 MB cap, generated filename
     (`<prefix>_<hex>.<ext>`), basename-only deletes. Never trust the client
     filename or extension. Every upload form is `multipart/form-data` and
     still carries `_csrf`.
@@ -128,9 +144,11 @@ Read `SESSION.md` at the start of every new session, then update it at the end.
 16. Password-gate law (CPSC pattern): every admin-only write that changes
     money, access, or another person's record must start with
     `if not verify_admin_password(): ...` and leave the record untouched on
-    failure. Current gate: approve/reject appointment, invoice paid/cancel,
+    failure. Current gate: reject appointment, invoice paid/cancel,
     user approve/reject/delete, vet activate/deactivate, queue ticket delete,
-    service fee/inclusion edit.
+    service fee/inclusion edit. Booking approval is deliberately
+    password-free for Admin + Staff because it requires choosing the
+    attending vet (same window); the vet is stored on the appointment.
     The decision modal asks for the password only when the form carries
     `data-confirm-password="required"`; routine staff actions (queue
     serve/done/skip, consultations, client/pet edits, own profile) must stay
@@ -138,14 +156,34 @@ Read `SESSION.md` at the start of every new session, then update it at the end.
     `before_request` guard).
 17. Money law: the `services` table is the single source of truth for fixed
     service prices and inclusions; services are seeded and fixed — never add
-    a create/delete service form. The consultation POST accepts only
-    `service_id` and derives the invoice amount from `services.fee`
-    server-side; never accept a client-posted amount. Editing a fee applies
-    to future consultations only (issued invoices keep their amount).
-    Landing/booking/appointment dropdowns read the active service list, and
-    marking a queue entry done must hand off to
+    a create/delete service form. A consultation's service is taken from the
+    appointment (`appointments.reason` matched to `services.name`) and its
+    assigned vet from `appointments.vet_id`; posted `service_id`/`vet_id` are
+    ignored (vet is only read when the appointment has none). The invoice
+    amount is always `services.fee` server-side; never accept a client-posted
+    amount. Editing a fee applies to future consultations only (issued
+    invoices keep their amount). Manual **Issue Bill** requires an appointment
+    (approved or completed, service in the price list, fee above zero, no
+    **live** invoice — `status <> 'cancelled'`) and derives the amount from
+    that service too — the modal's Appointment Number dropdown lists only the
+    chosen client's visits without a live bill, so a visit whose bill was
+    cancelled can be billed again while cancelled rows stay as audit history.
+    A consultation refuses to create a second live bill for the same
+    appointment. Landing/booking/appointment dropdowns read
+    the active service list, and marking a queue entry done must hand off to
     `/admin/consultations?log=<appointment_id>` with the consultation modal
-    prefilled.
+    prefilled and locked.
+18. Phone law: every phone input is a PH mobile number — `^09\d{9}$`
+    (11 digits, starts with 09), validated server-side with `valid_phone()`
+    and hinted with `PH_MOBILE_HINT`; never strip characters, reject instead.
+    Enforced on guest booking, New Appointment, client edit and vet
+    create/update. Phone numbers are unique: clients de-duplicate by phone and
+    `vets.phone` carries the `uq_vets_phone` unique index (IntegrityError →
+    friendly flash). Vet phone stays optional (NULL is fine); clients require
+    it.
+19. Species law: `SPECIES_CHOICES = ["Dog", "Cat", "Hamster", "Rabbit"]` is
+    the only accepted list (landing, booking, appointment, pet list/edit);
+    legacy rows render only as a marked option so staff can correct them.
 
 ## Session Protocol
 1. Read `SESSION.md` (last-done / current-state / next-steps / blockers).

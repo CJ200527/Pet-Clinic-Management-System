@@ -136,7 +136,7 @@ photo/email/license/bio, prescription `medicine_name`). One-shot live upgrade:
 - Server-side re-validation on every mutation: guest booking never renames a
   client, invoice references must belong to the selected client, and
   consultation/appointment/queue writes run in transactions.
-- Uploads are validated by magic bytes (PNG/JPEG/WEBP only), capped at 3 MB,
+- Uploads are validated by magic bytes (PNG/JPEG/WEBP only), capped at 10 MB,
   renamed server-side, and deleted by basename only.
 - Session cookies are HttpOnly + SameSite=Lax, expire after 12 hours, and are
   Secure only when `PETCLINIC_COOKIE_SECURE=1` (HTTPS deployments).

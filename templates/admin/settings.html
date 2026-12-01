@@ -12,34 +12,34 @@
       <p class="settings-sub">This is the account you use to sign in. Everything here
         appears on the header bar after you save.</p>
 
-      <div class="profile-photo-row">
-        <div class="profile-avatar" id="avatarPreview">
-          {% if avatar_url %}
-          <img src="{{ avatar_url }}" alt="Your profile photo">
-          {% else %}
-          <span>{{ (profile.full_name or '?')[:1] }}</span>
-          {% endif %}
-        </div>
-        <div>
-          <form method="POST" action="{{ url_for('admin_settings_photo') }}"
-                enctype="multipart/form-data" class="photo-form">
-            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <form method="POST" action="{{ url_for('admin_settings_profile') }}"
+            enctype="multipart/form-data" autocomplete="off">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+        <div class="profile-photo-row">
+          <div class="profile-avatar" id="avatarPreview">
+            {% if avatar_url %}
+            <img src="{{ avatar_url }}" alt="Your profile photo">
+            {% else %}
+            <span>{{ (profile.full_name or '?')[:1] }}</span>
+            {% endif %}
+          </div>
+          <div class="photo-form">
             <input type="file" name="photo" id="avatarInput"
                    accept="image/png,image/jpeg,image/webp" hidden>
             <div class="photo-actions">
               <label for="avatarInput" class="btn-photo">
                 <svg class="ic" aria-hidden="true"><use href="#i-plus"></use></svg>
                 Choose photo</label>
-              <button type="submit" class="btn btn-sm btn-outline-primary">Save photo</button>
               {% if avatar_url %}
-              <button type="submit" class="btn btn-sm btn-outline-danger"
-                      name="photo_action" value="remove">Remove</button>
+              <label class="vet-remove-photo">
+                <input type="checkbox" name="remove_photo" value="1"> Remove current photo</label>
               {% endif %}
             </div>
-            <p class="photo-hint" id="photoHint">PNG, JPG or WEBP · up to 3 MB.</p>
-          </form>
+            <p class="photo-hint" id="photoHint">PNG, JPG or WEBP · up to 10 MB.
+              Saved with “Save profile”.</p>
+          </div>
         </div>
-      </div>
 
       <div class="settings-badges">
         <span class="badge bg-info text-dark">{{ profile.role }}</span>
@@ -49,9 +49,6 @@
         <span class="badge bg-secondary">{{ profile.status }}</span>
         {% endif %}
       </div>
-
-      <form method="POST" action="{{ url_for('admin_settings_profile') }}" autocomplete="off">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <div class="settings-field">
           <label for="pfName">Full name</label>
           <input class="form-control" type="text" id="pfName" name="full_name"
@@ -171,7 +168,7 @@
           <div class="fx21-field">
             <input type="file" name="photo" class="form-control form-control-sm"
                    accept="image/png,image/jpeg,image/webp">
-            <p class="photo-hint">PNG, JPG or WEBP · up to 3 MB. You can add this later.</p>
+            <p class="photo-hint">PNG, JPG or WEBP · up to 10 MB. You can add this later.</p>
           </div>
         </div>
         <div class="form-section-card"><h4>Identity</h4>
@@ -188,8 +185,10 @@
           </div>
           <div class="vet-form-grid">
             <div class="fx21-field">
-              <input type="text" name="phone" class="effect-21" placeholder=" ">
-              <span class="focus-border"><i></i></span><label>Phone (optional)</label></div>
+              <input type="tel" name="phone" class="effect-21" placeholder=" "
+                     pattern="09[0-9]{9}" maxlength="11" inputmode="numeric"
+                     title="11 digits, starts with 09">
+              <span class="focus-border"><i></i></span><label>Phone (09XXXXXXXXX)</label></div>
             <div class="fx21-field">
               <input type="email" name="email" class="effect-21" placeholder=" ">
               <span class="focus-border"><i></i></span><label>Email (optional)</label></div>
@@ -236,7 +235,7 @@
             <div class="flex-grow-1">
               <input type="file" name="photo" class="form-control form-control-sm"
                      accept="image/png,image/jpeg,image/webp">
-              <p class="photo-hint">Leave empty to keep the current photo.</p>
+              <p class="photo-hint">PNG, JPG or WEBP · up to 10 MB. Leave empty to keep the current photo.</p>
             </div>
           </div>
           {% if v.photo %}
@@ -261,9 +260,11 @@
           </div>
           <div class="vet-form-grid">
             <div class="fx21-field">
-              <input type="text" name="phone" class="effect-21" placeholder=" "
+              <input type="tel" name="phone" class="effect-21" placeholder=" "
+                     pattern="09[0-9]{9}" maxlength="11" inputmode="numeric"
+                     title="11 digits, starts with 09"
                      value="{{ v.phone or '' }}">
-              <span class="focus-border"><i></i></span><label>Phone (optional)</label></div>
+              <span class="focus-border"><i></i></span><label>Phone (09XXXXXXXXX)</label></div>
             <div class="fx21-field">
               <input type="email" name="email" class="effect-21" placeholder=" "
                      value="{{ v.email or '' }}">
@@ -295,10 +296,13 @@
 (function () {
   var input = document.getElementById('avatarInput');
   if (!input) return;
+  var hint = document.getElementById('photoHint');
+  var removeBox = document.querySelector('input[name="remove_photo"]');
+  var baseHint = hint ? hint.textContent.trim().replace(/\s+/g, ' ') : '';
   input.addEventListener('change', function () {
     var file = input.files && input.files[0];
-    var hint = document.getElementById('photoHint');
     if (!file) return;
+    if (removeBox) removeBox.checked = false;
     var box = document.getElementById('avatarPreview');
     if (box) {
       var img = document.createElement('img');
@@ -307,7 +311,12 @@
       box.innerHTML = '';
       box.appendChild(img);
     }
-    if (hint) hint.textContent = file.name + ' is ready — click “Save photo”.';
+    if (hint) hint.textContent = file.name + ' is ready — click “Save profile”.';
+  });
+  if (removeBox) removeBox.addEventListener('change', function () {
+    if (hint) hint.textContent = removeBox.checked
+      ? 'The current photo will be removed when you save.'
+      : baseHint;
   });
 })();
 </script>

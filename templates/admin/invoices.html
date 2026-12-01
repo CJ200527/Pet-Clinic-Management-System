@@ -126,24 +126,31 @@
         <div class="vet-modal-body">
           <div class="form-section-card"><h4>Bill To</h4>
             <div class="fx21-field">
-              <select name="client_id" class="effect-21" required>
+              <select name="client_id" id="issueClient" class="effect-21" required>
                 <option value="">-- select --</option>
                 {% for o in owners %}<option value="{{ o.id }}">{{ o.full_name }}</option>{% endfor %}
               </select>
               <span class="focus-border"><i></i></span><label>Client</label></div>
           </div>
-          <div class="form-section-card"><h4>References (optional)</h4>
+          <div class="form-section-card"><h4>Visit</h4>
             <div class="fx21-field">
-              <input type="number" name="appointment_id" min="1" class="effect-21" placeholder=" ">
-              <span class="focus-border"><i></i></span><label>Appointment #</label></div>
+              <select name="appointment_id" id="issueAppt" class="effect-21"
+                      required disabled>
+                <option value="">Choose a client first</option>
+              </select>
+              <span class="focus-border"><i></i></span><label>Appointment Number</label></div>
+            <small class="text-muted d-block" id="issueApptNote">Only this client’s
+              visits without a live bill are listed. Cancelled bills stay on
+              record, so a cancelled visit can be billed again — but an unpaid or
+              paid bill can never be duplicated.</small>
+            <div class="fx21-field mt-3">
+              <input type="text" id="issueAmount" class="effect-21 has-content"
+                     readonly placeholder=" ">
+              <span class="focus-border"><i></i></span><label>Amount (from service fee)</label></div>
             <div class="fx21-field">
-              <input type="number" name="consultation_id" min="1" class="effect-21" placeholder=" ">
-              <span class="focus-border"><i></i></span><label>Consultation #</label></div>
-          </div>
-          <div class="form-section-card"><h4>Amount</h4>
-            <div class="fx21-field">
-              <input type="number" name="amount" min="0.01" step="0.01" class="effect-21" required>
-              <span class="focus-border"><i></i></span><label>Amount (₱)</label></div>
+              <input type="number" name="consultation_id" min="1"
+                     class="effect-21" placeholder=" ">
+              <span class="focus-border"><i></i></span><label>Consultation Number (optional)</label></div>
           </div>
         </div>
         <div class="vet-modal-footer">
@@ -154,4 +161,62 @@
     </div>
   </div>
   {% endif %}
+
+  <script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var clientSel = document.getElementById('issueClient');
+    if (!clientSel) return;
+    var apptSel = document.getElementById('issueAppt');
+    var amountOut = document.getElementById('issueAmount');
+    var visits = {{ unbilled|tojson }};
+
+    function money(n) {
+      return '₱' + Number(n).toLocaleString('en-PH',
+        { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function showPlaceholder(msg) {
+      apptSel.innerHTML = '';
+      var o = document.createElement('option');
+      o.value = '';
+      o.textContent = msg;
+      o.disabled = true;
+      o.selected = true;
+      apptSel.appendChild(o);
+      apptSel.disabled = true;
+      amountOut.value = '';
+    }
+    function fillAppts() {
+      var cid = clientSel.value;
+      if (!cid) { showPlaceholder('Choose a client first'); return; }
+      var mine = visits.filter(function (v) {
+        return String(v.client_id) === cid;
+      });
+      if (!mine.length) {
+        showPlaceholder('No unbilled appointments for this client');
+        return;
+      }
+      apptSel.innerHTML = '';
+      var ph = document.createElement('option');
+      ph.value = '';
+      ph.textContent = '— choose an unbilled visit —';
+      ph.disabled = true;
+      ph.selected = true;
+      apptSel.appendChild(ph);
+      mine.forEach(function (v) {
+        var o = document.createElement('option');
+        o.value = v.id;
+        o.textContent = v.label + ' · ' + money(v.fee);
+        o.dataset.fee = v.fee;
+        apptSel.appendChild(o);
+      });
+      apptSel.disabled = false;
+      amountOut.value = '';
+    }
+    clientSel.addEventListener('change', fillAppts);
+    apptSel.addEventListener('change', function () {
+      var opt = apptSel.options[apptSel.selectedIndex];
+      amountOut.value = (opt && opt.dataset.fee) ? money(opt.dataset.fee) : '';
+    });
+  });
+  </script>
 {% endblock %}

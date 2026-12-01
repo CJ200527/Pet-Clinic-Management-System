@@ -62,9 +62,10 @@
       <tbody>{% for c in rows %}
         <tr><td><strong>{{ c.full_name }}</strong></td><td>{{ c.phone or '-' }}</td>
             <td>{{ c.pets }}</td><td>{{ c.visits }}</td>
-            <td class="action-cell"><a href="{{ url_for('admin_client_detail', owner_id=c.id) }}"
-               class="icon-act icon-view" title="View record">
-                <svg class="ic" aria-hidden="true"><use href="#i-view"></use></svg></a></td></tr>
+            <td class="action-cell"><button type="button" class="icon-act icon-view"
+               title="View record"
+               onclick="openVetModal('viewClient{{ c.id }}');return false;">
+                <svg class="ic" aria-hidden="true"><use href="#i-view"></use></svg></button></td></tr>
       {% endfor %}</tbody>
     </table>
     </div>
@@ -72,4 +73,86 @@
   </div></div>
 
   {% include "admin/_pager.html" %}
+
+  {% for c in rows %}
+  {% set vlist = visits_by.get(c.id, []) %}
+  {% set blist = bills_by.get(c.id, []) %}
+  <!-- View client record (CPSC shell) -->
+  <div class="vet-overlay" id="viewClient{{ c.id }}" aria-hidden="true">
+    <div class="vet-modal-box wide">
+      <div class="vet-modal-header"><h3>Client Record</h3>
+        <p>{{ c.full_name }} · {{ c.phone or 'no phone' }}</p></div>
+      <div class="vet-modal-body">
+        <div class="form-section-card"><h4>Correct Record</h4>
+          <form method="POST" action="{{ url_for('admin_client_detail', owner_id=c.id) }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <div class="vet-form-grid">
+              <div class="fx21-field">
+                <input type="text" name="full_name" class="effect-21" required
+                       value="{{ c.full_name }}">
+                <span class="focus-border"><i></i></span><label>Full name</label></div>
+              <div class="fx21-field">
+                <input type="tel" name="phone" class="effect-21" required
+                       pattern="09[0-9]{9}" maxlength="11" inputmode="numeric"
+                       title="11 digits, starts with 09"
+                       value="{{ c.phone or '' }}">
+                <span class="focus-border"><i></i></span><label>Phone (09XXXXXXXXX)</label></div>
+            </div>
+            <div class="fx21-field">
+              <textarea name="address" class="effect-21" rows="2"
+                        placeholder=" ">{{ c.address or '' }}</textarea>
+              <span class="focus-border"><i></i></span><label>Address (optional)</label></div>
+            <div class="d-flex justify-content-end">
+              <button type="submit" class="btn-modal-save">Save changes</button></div>
+          </form>
+        </div>
+        <div class="form-section-card"><h4>Pets</h4>
+          {% if pets_by.get(c.id) %}
+          <ul class="list-unstyled mb-0">
+            {% for p in pets_by[c.id] %}
+            <li><strong>{{ p.name }}</strong>
+              <span class="text-muted">· {{ p.species }}</span></li>
+            {% endfor %}
+          </ul>
+          {% else %}<p class="text-muted mb-0">No pets on record.</p>{% endif %}
+        </div>
+        <div class="form-section-card"><h4>Visit History</h4>
+          {% if vlist %}
+          <div class="table-responsive-sm">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>#</th><th>Date</th><th>Pet</th><th>Service</th>
+              <th>Vet</th><th>Status</th></tr></thead>
+            <tbody>{% for a in vlist[:10] %}
+              <tr><td>{{ a.id }}</td>
+                  <td>{{ a.appointment_date|pretty_when(a.appointment_time) }}</td>
+                  <td>{{ a.pet_name }}</td><td>{{ a.reason }}</td>
+                  <td>{{ a.vet_name or '—' }}</td>
+                  <td><span class="badge badge-{{ a.status }}">{{ a.status }}</span></td></tr>
+            {% endfor %}</tbody>
+          </table>
+          </div>
+          {% else %}<p class="text-muted mb-0">No visits yet.</p>{% endif %}
+        </div>
+        <div class="form-section-card"><h4>Bills</h4>
+          {% if blist %}
+          <div class="table-responsive-sm">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>#</th><th>Amount</th><th>Status</th><th>Issued</th></tr></thead>
+            <tbody>{% for b in blist[:10] %}
+              <tr><td>{{ b.id }}</td><td>₱{{ b.amount }}</td>
+                  <td><span class="badge badge-{{ b.status }}">{{ b.status }}</span></td>
+                  <td><small>{{ b.issued_date|pretty_when }}</small></td></tr>
+            {% endfor %}</tbody>
+          </table>
+          </div>
+          {% else %}<p class="text-muted mb-0">No bills yet.</p>{% endif %}
+        </div>
+      </div>
+      <div class="vet-modal-footer">
+        <button type="button" class="btn-modal-cancel"
+                onclick="closeVetModal('viewClient{{ c.id }}')">Close</button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
 {% endblock %}

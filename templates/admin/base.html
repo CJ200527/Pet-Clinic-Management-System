@@ -104,7 +104,7 @@
         <svg class="ic" aria-hidden="true"><use href="#i-users"></use></svg><span>Users</span></a>
       {% endif %}
       <div class="nav-group-label">Account</div>
-      <a href="{{ url_for('admin_settings') }}" class="{{ 'active' if ep in ('admin_settings', 'admin_settings_profile', 'admin_settings_photo', 'admin_settings_vet_save') else '' }}">
+      <a href="{{ url_for('admin_settings') }}" class="{{ 'active' if ep in ('admin_settings', 'admin_settings_profile', 'admin_settings_vet_save') else '' }}">
         <svg class="ic" aria-hidden="true"><use href="#i-settings"></use></svg><span>Settings</span></a>
       <div class="nav-group-label">Help</div>
       <a href="{{ url_for('admin_guide') }}" class="{{ 'active' if ep == 'admin_guide' else '' }}">

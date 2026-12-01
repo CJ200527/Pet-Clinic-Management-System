@@ -1,5 +1,191 @@
 # SESSION.md — AI Continuity Log (read this every new session)
 
+## Last Done (2026-12-01 — consultations/invoices/pets/phones round)
+- **Consultations:** diagnosis, treatment and notes are all required
+  (server-side too); the eye icon opens a read-only popup
+  (`viewConsult<id>`) instead of the old detail page; `/consultations/<id>`
+  now redirects to `?view=<id>` and a successful save reopens the new record's
+  popup. Prescriptions are retired from the UI (no rx column/filter/step;
+  `consultation_detail.html` deleted, `consultation_form.html` kept only as a
+  fallback with required textareas).
+- **Clients:** the eye icon opens a wide view-record popup — correct
+  name/phone/address in place, then pets, visit history and bills. This needed
+  `admin_clients` to bulk-fetch pets/visits/bills (`pets_by`, `visits_by`,
+  `bills_by`); `client_detail.html` deleted and `/clients/<id>` is POST-only.
+- **Invoices:** a cancelled bill no longer blocks re-billing — the three code
+  sites use `status <> 'cancelled'` (Issue Bill pre-check, dropdown NOT EXISTS,
+  consultation double-bill guard); cancelled rows stay as audit history.
+- **Pets:** new `pets.height DECIMAL(5,2) NULL` column (upgrade applied to the
+  live DB), Height field in edit popup/page and a Height column on the list,
+  1–300 cm guard.
+- **Species:** fixed to Dog / Cat / Hamster / Rabbit everywhere (landing,
+  booking, appointment, pets list/edit); legacy rows show a marked option.
+- **Vets:** Add Vet on `/admin/vets` now posts the full-field popup to
+  `admin_settings_vet_save` with `return_to=vets`.
+- **Phone law:** every phone input enforces `09XXXXXXXXX` in the browser and
+  server-side (`valid_phone()`), and `vets.phone` gained the `uq_vets_phone`
+  unique index (applied live) with a friendly duplicate message.
+- **Verified** with the test client against the live DB (popups, required
+  fields, guards, re-bill flow, duplicate vet phone). Side effects left on the
+  live demo data: pet "Doggy" height = 45 and a new unpaid invoice #2 (₱500)
+  for appointment 1 alongside the user's cancelled invoice #1.
+- Docs: guide.html, GUIDE.md, AGENTS.md (rules 18 Phone law / 19 Species law,
+  money law live-bill wording, project map), CHANGELOG. No CSS/JS changed, so
+  no `?v=` bump. Nothing committed.
+
+### Next Steps (demo day)
+1. Restart the server so the new code loads: `Ctrl+C`, then
+   `$env:PORT=5001; python app.py` → `http://127.0.0.1:5001/`, `Admin` / `123`.
+2. If a pristine dataset is wanted, `python script/reset_records.py` clears
+   the two test artifacts above (height 45, invoice #2) along with everything
+   else; otherwise leave them.
+3. Then the normal flow: landing booking → approve → queue → consult (all
+   fields required) → popup → paid receipt. Duplicate/cancelled billing can be
+   retried through Issue Bill.
+4. Nothing committed — commit only if the user asks.
+
+## Earlier (2026-12-01 — clean slate for the demo)
+- **`script/reset_records.py` created** (folder `script/`): wipes
+  prescriptions → invoices → consultations → queue → appointments → pets →
+  clients → **vets** → inventory in FK-safe order, resets AUTO_INCREMENT to 1
+  on every wiped table, keeps only **users + services**. Requires typing
+  `DELETE` unless `--yes`. The old `database/reset_records.py` was removed
+  (its scope kept vets/inventory and is superseded).
+- **Live database wiped** with the new script (users 2, services 6 remain;
+  every other table 0 rows, counters at 1). Orphan vet photo file removed.
+  A pre-wipe `mysqldump` was saved to `_backups/` (git-ignored).
+- **Full demo flow re-verified on the emptied DB** with the test client, then
+  the DB was wiped again to leave it pristine: guest booking → pending,
+  every page 200, Add Vet, approve (vet assigned), auto queue ticket #1,
+  consultation with tampered ids still stored the appointment's service/vet,
+  ₱500 invoice issued, mark-paid via password gate. Final state: all record
+  tables 0, counters 1, users 2, services 6.
+- Docs: AGENTS.md, GUIDE.md and the in-app Guide point at `script/reset_records.py`
+  and warn that a reset also clears vets (add one before approving).
+
+### Next Steps (demo day)
+1. `$env:PORT=5001; python app.py` → log in `Admin` / `123`.
+2. The system starts empty: **Vets → Add Vet** first (approval needs a vet).
+3. Then the normal flow: landing booking → approve → queue → consult → paid
+   receipt. After rehearsals, reset with `python script/reset_records.py`.
+4. Nothing committed — commit only if the user asks.
+
+## Earlier (2026-11-27b — profile photo saved with the profile, 10 MB uploads)
+- **Settings → My Profile is one multipart form.** The separate photo form and
+  `POST /admin/settings/photo` route are gone (the route 404s now). The page
+  form carries the avatar file + *Remove current photo* checkbox, so pressing
+  **Save profile** saves name, email, password and photo together; the header
+  and settings avatar update from `session["avatar"]` immediately. Upload
+  errors abort the whole save and delete the just-stored file.
+- **Upload cap raised to 10 MB** (`UPLOAD_MAX_BYTES`) for avatars and vet
+  photos; hints updated in settings (avatar + Add Vet), guide.html, GUIDE.md,
+  README, AGENTS.md. Magic-byte checks, generated filenames, basename-only
+  deletes unchanged.
+- Verified with the test client on live data: profile+photo saved (DB, session,
+  preview, header, static 200); remove checkbox cleared DB/session/file; a 4 MB
+  JPEG now accepted where the old 3 MB cap refused; 11 MB rejected with
+  "under 10 MB" and the profile left untouched; old photo route 404; vet photo
+  at 4 MB accepted (vet 2 restored afterwards). Admin row and upload folders
+  restored; user's vet-3 photo untouched. `py_compile` and renders
+  (`/admin/settings|vets|guide|dashboard`) clean; :5001 untouched.
+
+### Next Steps
+1. Restart your server: `$env:PORT=5001; python app.py`.
+2. **Settings → My Profile** → Choose photo → **Save profile** (one button now):
+   the circle and the header avatar show the photo immediately.
+3. Tick **Remove current photo** → Save profile: both go back to the initial.
+4. Try a 4–9 MB photo: it now uploads (10 MB cap).
+5. Nothing committed — commit only if the user asks.
+
+## Earlier (2026-11-27a — in-place edit popups, derived issue bills, reset script)
+- **Pets**: the list pencil now opens a per-row `editPetN` popup (name,
+  species, gender, breed, age, weight) instead of leaving the page. It posts to
+  the existing `/admin/pets/<id>/edit`; errors flash back on the list. The
+  standalone form still exists for the client-detail Edit link.
+- **Vets dashboard**: Admin gets a pencil per row opening `editVetN` (photo,
+  name, specialty, license, phone, email, background). It reuses
+  `admin_settings_vet_save` with `return_to=vets`; no status field, and the
+  route now preserves the current `is_active` when the field is absent, so the
+  password-gated activate/deactivate flow is unchanged.
+- **Invoices**: label is **Appointment Number**; after choosing a client the
+  dropdown lists that client's approved/completed visits with **no invoice**
+  (fee resolved from `services` and above zero). Picking one fills a read-only
+  Amount; the POST requires the appointment, re-derives `services.fee` (posted
+  amount ignored) and rejects wrong-client, unapproved, unmapped-service and
+  already-billed visits. `unbilled` JSON feeds the modal JS.
+- **Consultation double-bill guard**: `admin_consultation_new` checks for an
+  existing invoice on the appointment and keeps it instead of creating another.
+- **`database/reset_records.py`**: FK-safe wipe of visit tables (prescriptions,
+  invoices, consultations, queue, appointments, pets, clients), AUTO_INCREMENT
+  reset, keeps users/vets/services/inventory; menu shows counts and requires
+  typing `DELETE` (or `--yes`).
+- Docs updated: guide.html (pets/vets edit, invoices, reset), GUIDE.md (same +
+  demo script/code map), AGENTS.md (routes, reset script, Money law).
+- Verified: `py_compile`; issue bill stored ₱500 while posted amount was 1;
+  re-bill/wrong-client/missing-appointment blocked; consultation kept an
+  existing bill and still auto-billed ₱600 otherwise; pet edit + vet edit
+  (status preserved, redirect `/admin/vets`) passed; reset script tested on a
+  scratch DB (cancel kept rows, `--yes` cleared visits, kept reference data,
+  ids restarted at 1) and the scratch DB dropped. All temp rows cleaned;
+  :5001 untouched.
+
+### Next Steps
+1. Restart your server: `$env:PORT=5001; python app.py`.
+2. **Pets** → pencil → change the breed → Save: the popup closes and the row updates.
+3. **Vets** (Admin) → pencil → edit specialty/photo → Save: stays on Vets, the
+   Active badge is unchanged (status uses the toggle buttons).
+4. **Invoices** → Issue Bill → pick a client → Appointment Number shows only
+   unbilled visits · amount fills itself → Save. Try the same visit again: it
+   disappears from the list.
+5. Optional clean slate: `python database/reset_records.py` (type `DELETE`).
+6. Nothing committed — commit only if the user asks.
+
+## Last Done (2026-11-18k — locked consultation service/vet, vet-assign approval, emergency-first queue)
+- **Consultations are locked to the appointment.** `admin_consultation_new`
+  derives the service from `appointments.reason` (`LEFT JOIN services`) and
+  the vet from `appointments.vet_id`; a posted `service_id` is ignored and a
+  posted `vet_id` only fills appointments that have none. The modal shows the
+  service as a read-only field (name, fee from `services.fee`, inclusions) and
+  disables the vet select. The list's eligible query carries those joins.
+- **Approve opens a vet-assign popup.** Each `pending` row has an
+  "Approve Booking #N" `vet-overlay` modal with booking details and a required
+  Attending Vet select. `admin_appointment_status` runs for `admin` + `staff`
+  on `approved`, validates an active vet, sets `status` + `vet_id`, then the
+  usual auto-queue sweep. **No admin password on approval.** Reject and other
+  transitions keep the admin-only own-password gate.
+- **Emergency-first queue.** Queue list, Now Serving and Up Next (queue page +
+  dashboard) order by `(a.reason='Emergency') DESC, q.queue_number ASC`;
+  emergency rows show a "Emergency — priority" badge and Up Next appends
+  "· Emergency".
+- **"TBD" → "Unassigned"** across appointments, queue, client detail,
+  dashboard recent table and the report ledgers. Vets list drives the approval
+  modal's dropdown.
+- **Skip is waiting-only.** The queue row renders the skip button only for
+  `waiting` tickets, and `_set_queue_status` rejects `skipped` for any other
+  status ("Only a waiting ticket can be skipped.") without changing the row.
+  Verified with a real ticket flipped to `serving`: no skip form in the HTML,
+  POST 302 + flash, status unchanged; restored to `waiting`, skip form renders
+  once. Guide updated.
+- Docs: guide.html, GUIDE.md and AGENTS.md (route map, rule 16, rule 17)
+  updated. Static assets unchanged this round.
+- Verified: `py_compile`; test client forged-service POST stored Checkup and
+  billed ₱500, appointment vet retained, Admin + Staff approval 302 without
+  password, staff reject blocked; browser :5002 modal/service/vet/queue checks.
+  Temp rows cleaned, temp server stopped, :5001 untouched.
+
+### Next Steps
+1. Restart: `$env:PORT=5001; python app.py` (the running server has the old
+   build; templates and routes changed).
+2. **Appointments** → a pending landing booking → **approve (check icon)**:
+   the popup asks for the attending vet only, no admin password. Approve and
+   the row shows the vet name.
+3. **Queue** → mark a ticket **done**: the consultation modal opens with the
+   service as a read-only field and the vet locked; save and the invoice is
+   the appointment's fixed fee.
+4. **Queue** → confirm an Emergency ticket sits above older routine tickets
+   and Up Next names it.
+5. Nothing committed — commit only if the user asks.
+
 ## Last Done (2026-11-18j — landing service detail comparison dock)
 - **"What we offer" cards are clickable** (`button.amenity`) and carry each
   service's live fee, duration and inclusions as `data-svc-*` attributes.

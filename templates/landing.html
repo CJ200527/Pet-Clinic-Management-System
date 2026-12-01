@@ -207,7 +207,9 @@
         </div>
         <div class="col-md-2" style="max-width: 220px;">
           <label class="form-label" for="gPhone">Phone (PH 11 Digits)</label>
-          <input id="gPhone" type="tel" name="phone" class="form-control" maxlength="11" required placeholder="09XXXXXXXXX">
+          <input id="gPhone" type="tel" name="phone" class="form-control" maxlength="11"
+                 pattern="09[0-9]{9}" inputmode="numeric" title="11 digits, starts with 09"
+                 required placeholder="09XXXXXXXXX">
         </div>
         <div class="col-md-2">
           <label class="form-label" for="gPet">Pet Name</label>
@@ -216,9 +218,8 @@
         <div class="col-md-2">
           <label class="form-label" for="gSpecies">Species</label>
           <select id="gSpecies" name="species" class="form-select" required>
-            <option>Dog</option><option>Cat</option><option>Bird</option>
-            <option>Rabbit</option><option>Hamster</option>
-            <option>Reptile</option><option>Other</option>
+            <option>Dog</option><option>Cat</option>
+            <option>Hamster</option><option>Rabbit</option>
           </select>
         </div>
         <div class="col-md-3">

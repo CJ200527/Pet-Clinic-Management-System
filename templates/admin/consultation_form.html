@@ -15,29 +15,29 @@
           <select name="appointment_id" id="consultAppt" class="form-select" required>
             {% for a in eligible %}
             <option value="{{ a.id }}" data-service="{{ a.reason }}"
+                    data-service-id="{{ a.service_id or '' }}"
+                    data-service-name="{{ a.service_name or a.reason }}"
+                    data-fee="{{ a.service_fee if a.service_fee is not none else '' }}"
+                    data-inclusions="{{ a.service_inclusions or '' }}"
                     data-vet="{{ a.vet_id or '' }}" {% if prefill and prefill.id == a.id %}selected{% endif %}>#{{ a.id }} — {{ a.pet_name }} / {{ a.owner_name }} ({{ a.appointment_date|pretty_date }})</option>
             {% endfor %}
           </select></div>
-        <div class="mb-3"><label class="form-label">Service</label>
-          <select name="service_id" id="consultSvc" class="form-select" required>
-            {% for s in services %}
-            <option value="{{ s.id }}" data-name="{{ s.name }}" data-fee="{{ s.fee }}"
-                    data-inclusions="{{ s.inclusions or '' }}">{{ s.name }} — ₱{{ '%.2f'|format(s.fee) }}</option>
-            {% endfor %}
-          </select>
-          <div class="form-text" id="consultSvcInfo">What is included appears here.</div></div>
+        <div class="mb-3"><label class="form-label">Service (fixed from appointment)</label>
+          <input type="text" id="consultSvcName" class="form-control" readonly>
+          <div class="form-text">The service and its fee come from the appointment and cannot be changed here.</div></div>
         <div class="mb-3"><label class="form-label">Attending Vet</label>
           <select name="vet_id" id="consultVet" class="form-select" required>
             {% for v in active_vets %}
             <option value="{{ v.id }}" {% if prefill and prefill.vet_id == v.id %}selected{% endif %}>Dr. {{ v.full_name }}</option>
             {% endfor %}
-          </select></div>
+          </select>
+          <div class="form-text" id="consultVetNote">Assigned by the appointment.</div></div>
         <div class="mb-3"><label class="form-label">Diagnosis</label>
           <textarea name="diagnosis" class="form-control" rows="2" required></textarea></div>
         <div class="mb-3"><label class="form-label">Treatment</label>
-          <textarea name="treatment" class="form-control" rows="2"></textarea></div>
+          <textarea name="treatment" class="form-control" rows="2" required></textarea></div>
         <div class="mb-3"><label class="form-label">Notes</label>
-          <textarea name="notes" class="form-control" rows="2"></textarea></div>
+          <textarea name="notes" class="form-control" rows="2" required></textarea></div>
         <div class="fee-preview mb-3">
           <div class="fee-row"><span>Fixed service fee</span><strong id="consultFee">₱0.00</strong></div>
           <small id="consultBillNote" class="text-muted">An unpaid invoice is issued when the fee is above zero.</small>
@@ -53,38 +53,46 @@
     var form = document.getElementById('consultForm');
     if (!form) return;
     var apptSel = document.getElementById('consultAppt');
-    var svcSel = document.getElementById('consultSvc');
     var vetSel = document.getElementById('consultVet');
+    var vetNote = document.getElementById('consultVetNote');
+    var svcName = document.getElementById('consultSvcName');
     var feeOut = document.getElementById('consultFee');
-    var infoOut = document.getElementById('consultSvcInfo');
     var noteOut = document.getElementById('consultBillNote');
 
-    function syncFee() {
-      var opt = svcSel && svcSel.options[svcSel.selectedIndex];
-      var fee = opt ? parseFloat(opt.dataset.fee || '0') : 0;
-      if (feeOut) feeOut.textContent = '₱' + fee.toLocaleString('en-PH',
+    function money(n) {
+      return '₱' + n.toLocaleString('en-PH',
         { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      if (infoOut) infoOut.textContent = (opt && opt.dataset.inclusions) ||
-        'No inclusions listed for this service.';
-      if (noteOut) noteOut.textContent = fee > 0
-        ? 'Saving issues an unpaid invoice for this amount.'
-        : 'No bill is issued because this service has a zero fee.';
     }
     function syncAppt() {
       var opt = apptSel && apptSel.options[apptSel.selectedIndex];
-      if (opt) {
-        var want = (opt.dataset.service || '').trim().toLowerCase();
-        if (want) {
-          Array.prototype.forEach.call(svcSel.options, function (o) {
-            if (o.dataset.name && o.dataset.name.trim().toLowerCase() === want) svcSel.value = o.value;
-          });
-        }
-        if (opt.dataset.vet && vetSel) vetSel.value = opt.dataset.vet;
+      if (!opt) return;
+      var missing = !opt.dataset.serviceId;
+      if (svcName) svcName.value = missing
+        ? (opt.dataset.service || 'Not in price list')
+        : (opt.dataset.serviceName || opt.dataset.service || '');
+      var fee = parseFloat(opt.dataset.fee || '0') || 0;
+      if (feeOut) feeOut.textContent = money(fee);
+      if (noteOut) {
+        noteOut.textContent = missing
+          ? 'Saving is blocked until the booking uses a listed service.'
+          : (fee > 0
+            ? 'Saving issues an unpaid invoice for this amount.'
+            : 'No bill is issued because this service has a zero fee.');
       }
-      syncFee();
+      if (vetSel) {
+        if (opt.dataset.vet) {
+          vetSel.value = opt.dataset.vet;
+          vetSel.disabled = true;
+          vetSel.required = false;
+          if (vetNote) vetNote.textContent = 'Fixed to the vet assigned to this appointment.';
+        } else {
+          vetSel.disabled = false;
+          vetSel.required = true;
+          if (vetNote) vetNote.textContent = 'This appointment has no vet yet — choose who attends.';
+        }
+      }
     }
     if (apptSel) apptSel.addEventListener('change', syncAppt);
-    if (svcSel) svcSel.addEventListener('change', syncFee);
     syncAppt();
   });
   </script>

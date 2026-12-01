@@ -76,7 +76,7 @@
     <span class="ns-label">Up Next</span>
     {% if up_next %}
       {% for u in up_next %}
-      <span class="ns-chip">#{{ u.queue_number }} {{ u.pet_name }}</span>
+      <span class="ns-chip">#{{ u.queue_number }} {{ u.pet_name }}{% if u.service == 'Emergency' %} · Emergency{% endif %}</span>
       {% endfor %}
     {% else %}
     <span class="text-muted">Queue clear</span>
@@ -176,7 +176,7 @@
     <tbody>{% for a in recent %}
       <tr><td>{{ a.id }}</td><td><small>{{ a.created_at|pretty_when }}</small></td>
           <td>{{ a.appointment_date|pretty_when(a.appointment_time) }}</td>
-          <td>{{ a.pet_name }} / {{ a.owner_name }}</td><td>{{ a.vet_name or 'TBD' }}</td>
+          <td>{{ a.pet_name }} / {{ a.owner_name }}</td><td>{{ a.vet_name or 'Unassigned' }}</td>
           <td><span class="badge bg-secondary">{{ a.status }}</span></td></tr>
     {% endfor %}</tbody>
   </table>
